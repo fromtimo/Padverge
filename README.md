@@ -34,6 +34,7 @@ Assign up to **12 independent actions** across four corners. Each corner support
 - Open Notification Center or Control Center.
 - Open a Quick Note in Apple Notes.
 - Lock your Mac or turn off the display.
+- Choose **Restart Mac…** or **Shut Down Mac…** to open the macOS confirmation dialog. Cancel before the countdown ends to keep working.
 - Mute sound and restore the previous volume with the same gesture.
 - Take a screenshot of the entire screen or a selected area.
 - Launch an installed application or send a keyboard shortcut recorded in Padverge.
@@ -94,6 +95,7 @@ Padverge — утилита для macOS, которая превращает к
 - Открыть Центр уведомлений или Центр управления.
 - Открыть быструю заметку в приложении Apple «Заметки».
 - Заблокировать Mac или выключить экран.
+- Выбрать «Перезагрузить Mac…» или «Выключить Mac…», чтобы открыть системное окно подтверждения. Чтобы продолжить работу, нажмите «Отменить» до конца обратного отсчёта.
 - Заглушить звук и повторным жестом вернуть прежнюю громкость.
 - Сделать снимок всего экрана или выбранной области.
 - Запустить установленное приложение или выполнить записанное в Padverge сочетание клавиш.
