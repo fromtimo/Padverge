@@ -322,6 +322,58 @@ static AudioDeviceID DefaultOutput(void) {
     return device;
 }
 
+static BOOL IsMediaApplication(NSString *identifier) {
+    static NSArray<NSString *> *identifiers;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        identifiers = @[@"com.apple.Music", @"com.apple.podcasts", @"com.apple.TV",
+            @"com.apple.QuickTimePlayerX", @"com.spotify.client", @"org.videolan.vlc", @"com.colliderli.iina",
+            @"com.apple.Safari", @"com.apple.WebKit.GPU", @"com.google.Chrome",
+            @"org.mozilla.firefox", @"com.microsoft.edgemac", @"com.brave.Browser", @"com.operasoftware.Opera"];
+    });
+    for (NSString *mediaID in identifiers) {
+        if ([identifier caseInsensitiveCompare:mediaID] == NSOrderedSame) return YES;
+        if ([identifier length] > mediaID.length && [identifier characterAtIndex:mediaID.length] == '.' &&
+            [identifier compare:mediaID options:NSCaseInsensitiveSearch range:NSMakeRange(0, mediaID.length)] == NSOrderedSame)
+            return YES;
+    }
+    return NO;
+}
+
+BOOL MediaApplicationHasRunningAudio(void) {
+    if (@available(macOS 14.2, *)) {
+        AudioObjectPropertyAddress list = {
+            kAudioHardwarePropertyProcessObjectList, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain,
+        };
+        UInt32 size = 0;
+        if (AudioObjectGetPropertyDataSize(kAudioObjectSystemObject, &list, 0, NULL, &size) != noErr || !size)
+            return NO;
+        NSMutableData *data = [NSMutableData dataWithLength:size];
+        AudioObjectID *processes = data.mutableBytes;
+        if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &list, 0, NULL, &size, processes) != noErr)
+            return NO;
+
+        AudioObjectPropertyAddress output = {
+            kAudioProcessPropertyIsRunningOutput, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain,
+        };
+        AudioObjectPropertyAddress bundle = {
+            kAudioProcessPropertyBundleID, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain,
+        };
+        for (NSUInteger i = 0; i < size / sizeof(AudioObjectID); i++) {
+            UInt32 running = 0;
+            UInt32 propertySize = sizeof(running);
+            if (AudioObjectGetPropertyData(processes[i], &output, 0, NULL, &propertySize, &running) != noErr || !running)
+                continue;
+            CFStringRef identifier = NULL;
+            propertySize = sizeof(identifier);
+            OSStatus status = AudioObjectGetPropertyData(processes[i], &bundle, 0, NULL, &propertySize, &identifier);
+            NSString *bundleID = CFBridgingRelease(identifier);
+            if (status == noErr && bundleID.length && IsMediaApplication(bundleID)) return YES;
+        }
+    }
+    return NO;
+}
+
 static const AudioObjectPropertyAddress OutputMuteProperty = {
     kAudioDevicePropertyMute, kAudioDevicePropertyScopeOutput, kAudioObjectPropertyElementMain,
 };

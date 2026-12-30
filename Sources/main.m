@@ -637,11 +637,12 @@ static BOOL ReadCursorPosition(CGPoint *position) {
         void *library = MediaRemoteLibrary();
         if (library) getIsPlaying = dlsym(library, "MRMediaRemoteGetNowPlayingApplicationIsPlaying");
     });
-    if (!getIsPlaying) return;
-
     NSUInteger request = ++_mediaSwipeRequest;
     __weak AppDelegate *weakSelf = self;
-    getIsPlaying(dispatch_get_main_queue(), ^(Boolean isPlaying) {
+    __block BOOL finished = NO;
+    void (^complete)(BOOL) = ^(BOOL isPlaying) {
+        if (finished) return;
+        finished = YES;
         AppDelegate *delegate = weakSelf;
         if (!delegate || !isPlaying || ![delegate gesturesAllowed] ||
             request != delegate->_mediaSwipeRequest ||
@@ -651,7 +652,29 @@ static BOOL ReadCursorPosition(CGPoint *position) {
             return;
         }
         [delegate performMediaAction:key];
-    });
+    };
+    __block BOOL fallbackStarted = NO;
+    dispatch_block_t fallback = ^{
+        AppDelegate *delegate = weakSelf;
+        if (finished || fallbackStarted || !delegate || request != delegate->_mediaSwipeRequest) return;
+        fallbackStarted = YES;
+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            BOOL audioRunning = MediaApplicationHasRunningAudio();
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (audioRunning) complete(YES);
+            });
+        });
+    };
+    if (getIsPlaying) {
+        getIsPlaying(dispatch_get_main_queue(), ^(Boolean isPlaying) {
+            if (isPlaying) complete(YES);
+            else if (@available(macOS 15.4, *)) fallback();
+            else complete(NO);
+        });
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 40 * NSEC_PER_MSEC), dispatch_get_main_queue(), fallback);
+    } else {
+        fallback();
+    }
 }
 
 - (NSUInteger)edgesAtX:(float)x y:(float)y tolerance:(float)tolerance {

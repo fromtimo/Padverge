@@ -5,6 +5,7 @@ BOOL StartTrackpad(TrackpadFrame _Nonnull handler);
 void StopTrackpad(void);
 void SetTrackpadPreviewEnabled(BOOL enabled);
 BOOL PlayTrackpadTick(void);
+BOOL MediaApplicationHasRunningAudio(void);
 void EnableBackgroundCursorControl(void);
 BOOL LockMacScreen(void);
 NSSize TrackpadSurfaceSizeMillimeters(void);

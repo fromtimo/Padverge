@@ -2,10 +2,20 @@
 #import <ApplicationServices/ApplicationServices.h>
 #import <objc/runtime.h>
 #import <assert.h>
+#import <dlfcn.h>
 
 static NSMutableArray<NSDictionary *> *postedEvents;
 static CGEventFlags heldFlags;
 static CGKeyCode heldKey = UINT16_MAX;
+static _Atomic(BOOL) testAudioRunning;
+static BOOL TestMediaApplicationHasRunningAudio(void) { return testAudioRunning; }
+static void TestGetIsPlaying(dispatch_queue_t queue, void (^completion)(Boolean)) {
+    dispatch_async(queue, ^{ completion(false); });
+}
+static void *TestMediaRemoteSymbol(void *library, const char *name) {
+    if (strcmp(name, "MRMediaRemoteGetNowPlayingApplicationIsPlaying") == 0) return (void *)TestGetIsPlaying;
+    return dlsym(library, name);
+}
 static bool TestButtonState(CGEventSourceStateID state, CGMouseButton button) { return false; }
 static bool TestPostAccess(void) { return true; }
 static bool TestKeyState(CGEventSourceStateID state, CGKeyCode key) { return heldKey == key; }
@@ -32,6 +42,8 @@ static void TestPost(CGEventTapLocation location, CGEventRef event) {
 #define CGEventSetType TestSetType
 #define CGEventSetFlags TestSetFlags
 #define CGEventPost TestPost
+#define MediaApplicationHasRunningAudio TestMediaApplicationHasRunningAudio
+#define dlsym TestMediaRemoteSymbol
 #define main TrackpadLightMain
 #import "main.m"
 #undef main
@@ -100,7 +112,9 @@ static NSString *settingsPath;
 @property float appliedLevel;
 @property NSUInteger cursorLocks;
 @property NSUInteger trackSkips;
+@property NSInteger sentMediaKey;
 - (void)frame:(NSUInteger)count x:(float)x y:(float)y;
+- (void)checkPlaybackThenSend:(NSInteger)key;
 @end
 @implementation TestDelegate
 - (BOOL)typingRecently { return NO; }
@@ -108,6 +122,10 @@ static NSString *settingsPath;
 - (void)showGestureLevel:(float)level target:(GestureTargets)target {}
 - (void)activateSystemAction:(TLCornerAction)action { self.activations++; }
 - (void)performTrackSkipIfPlaying:(NSInteger)key receivedAt:(NSTimeInterval)receivedAt { self.trackSkips++; }
+- (void)performMediaAction:(NSInteger)key { self.sentMediaKey = key; }
+- (void)checkPlaybackThenSend:(NSInteger)key {
+    [super performTrackSkipIfPlaying:key receivedAt:NSProcessInfo.processInfo.systemUptime];
+}
 - (BOOL)beginCursorLock { self.cursorLocks++; return YES; }
 - (id<LevelControl>)controlForTarget:(GestureTargets)target { return [FakeLevel new]; }
 - (BOOL)applyLevel:(float)level target:(GestureTargets)target fromGesture:(BOOL)gesture atLimit:(BOOL)limit {
@@ -235,6 +253,21 @@ static void CheckGestureTransitions(TLSettingsStore *store) {
     [delegate frame:1 x:0.65 y:0.02];
     [delegate frame:0 x:0 y:0];
     assert(delegate.trackSkips == 1);
+
+    if (@available(macOS 15.4, *)) {
+        testAudioRunning = NO;
+        [delegate checkPlaybackThenSend:NX_KEYTYPE_NEXT];
+        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.12]];
+        assert(delegate.sentMediaKey == 0);
+        testAudioRunning = YES;
+        [delegate checkPlaybackThenSend:NX_KEYTYPE_PREVIOUS];
+        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.12]];
+        assert(delegate.sentMediaKey == NX_KEYTYPE_PREVIOUS);
+        [delegate checkPlaybackThenSend:NX_KEYTYPE_NEXT];
+        [delegate toggleGesturePause];
+        [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.12]];
+        assert(delegate.sentMediaKey == NX_KEYTYPE_PREVIOUS);
+    }
 }
 
 int main(int argc, char **argv) {
