@@ -1,6 +1,17 @@
 #!/bin/sh
 set -eu
 
+clean_install=true
+case "${1:-}" in
+    "") ;;
+    --keep-settings) clean_install=false ;;
+    *) printf 'Usage: %s [--keep-settings]\n' "$0" >&2; exit 2 ;;
+esac
+if [ "$#" -gt 1 ]; then
+    printf 'Usage: %s [--keep-settings]\n' "$0" >&2
+    exit 2
+fi
+
 cd "$(dirname "$0")"
 project_dir=$(pwd -P)
 applications_dir=/Applications
@@ -84,5 +95,15 @@ if bundle_exists "$legacy_app"; then
 fi
 mv "$staging_dir/$app_name" "$installed_app"
 replacement_installed=true
+
+if [ "$clean_install" = true ]; then
+    # Removing the bundle does not remove its preferences or macOS permission grants.
+    if defaults read "$bundle_id" >/dev/null 2>&1; then
+        defaults delete "$bundle_id"
+    fi
+    if ! tccutil reset All "$bundle_id"; then
+        printf 'Could not reset macOS permissions for %s. Padverge will still show onboarding.\n' "$bundle_id" >&2
+    fi
+fi
 
 open -n "$installed_app"
