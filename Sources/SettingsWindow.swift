@@ -3,7 +3,7 @@ import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
 
-private let settingsChanged = Notification.Name("TrackpadLightSettingsDidChange")
+private let settingsChanged = Notification.Name("PadvergeSettingsDidChange")
 
 func openAccessibilitySettings() {
     guard let pane = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") else { return }
@@ -70,7 +70,7 @@ private final class SettingsModel: ObservableObject {
                 sleep 0.1
             done
             exec /usr/bin/open -a "$2" --args --show-settings-after-restart
-            """, "restart-trackpadlight", String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundlePath]
+            """, "restart-padverge", String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundlePath]
         do {
             try helper.run()
             NSApp.terminate(nil)
@@ -121,7 +121,7 @@ final class SettingsWindow: NSObject, NSToolbarDelegate, NSWindowDelegate {
     private var presentationID = 0
     private var settingsOpen = false
     private static let preferredContentSize = NSSize(width: 736, height: 556)
-    private static let dockIcon = Bundle.main.url(forResource: "TrackpadLight", withExtension: "icns")
+    private static let dockIcon = Bundle.main.url(forResource: "Padverge", withExtension: "icns")
         .flatMap { NSImage(contentsOf: $0) }
 
     @objc(showAtLaunchWithAccess:requestedSettings:)
@@ -205,8 +205,8 @@ final class SettingsWindow: NSObject, NSToolbarDelegate, NSWindowDelegate {
             return submenu
         }
 
-        let app = addMenu("TrackpadLight")
-        app.addItem(withTitle: String(localized: "About TrackpadLight"),
+        let app = addMenu("Padverge")
+        app.addItem(withTitle: String(localized: "About Padverge"),
                     action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         app.addItem(.separator())
         let settings = app.addItem(withTitle: String(localized: "Settings…"),
@@ -214,7 +214,7 @@ final class SettingsWindow: NSObject, NSToolbarDelegate, NSWindowDelegate {
         settings.target = shared
 
         app.addItem(.separator())
-        app.addItem(withTitle: String(localized: "Hide TrackpadLight"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        app.addItem(withTitle: String(localized: "Hide Padverge"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         let hideOthers = app.addItem(withTitle: String(localized: "Hide Others"),
                                      action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
         hideOthers.keyEquivalentModifierMask = [.command, .option]
@@ -271,7 +271,7 @@ final class SettingsWindow: NSObject, NSToolbarDelegate, NSWindowDelegate {
                 contentRect: NSRect(x: 0, y: 0, width: 420, height: 260),
                 styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false
             )
-            window.title = String(localized: "TrackpadLight needs permission")
+            window.title = String(localized: "Padverge needs permission")
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.titlebarSeparatorStyle = .none
@@ -297,11 +297,11 @@ final class SettingsWindow: NSObject, NSToolbarDelegate, NSWindowDelegate {
                 contentRect: NSRect(origin: .zero, size: Self.preferredContentSize),
                 styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false
             )
-            window.title = String(localized: "TrackpadLight Settings")
+            window.title = String(localized: "Padverge Settings")
             window.isReleasedWhenClosed = false
             window.delegate = self
             window.toolbarStyle = .preference
-            let toolbar = NSToolbar(identifier: "TrackpadLight.Settings")
+            let toolbar = NSToolbar(identifier: "Padverge.Settings")
             toolbar.delegate = self
             toolbar.displayMode = .iconAndLabel
             toolbar.allowsUserCustomization = false
@@ -450,15 +450,15 @@ private struct PermissionRequiredView: View {
                 .font(.system(size: 26, weight: .medium))
                 .foregroundStyle(Color.accentColor)
                 .accessibilityHidden(true)
-            Text("TrackpadLight needs permission")
+            Text("Padverge needs permission")
                 .font(.title2.weight(.semibold))
             Text("Gestures and corner taps are paused until you grant access.")
                 .foregroundStyle(.secondary)
             if #available(macOS 27.3, *) {
-                Text("Use + to add this copy of TrackpadLight, then allow System & App Protection Override.")
+                Text("Use + to add this copy of Padverge, then allow System & App Protection Override.")
                     .foregroundStyle(.secondary)
             } else {
-                Text("Add TrackpadLight and enable it under Accessibility.")
+                Text("Add Padverge and enable it under Accessibility.")
                     .foregroundStyle(.secondary)
             }
             Button("Open System Settings", systemImage: "arrow.up.right.square") {
@@ -508,19 +508,19 @@ private struct SettingsView: View {
                 }
                 if model.store.applicationLanguage != model.launchLanguage {
                     HStack {
-                        Text("The language changes the next time TrackpadLight starts.")
+                        Text("The language changes the next time Padverge starts.")
                             .font(.callout).foregroundStyle(.secondary)
                         Spacer()
                         Button("Restart") { model.restartApplication() }
                     }
                 }
                 if model.restartError {
-                    Text("Could not restart TrackpadLight.")
+                    Text("Could not restart Padverge.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 if model.loginStatus == .requiresApproval {
                     VStack(alignment: .leading, spacing: 7) {
-                        Text("Allow TrackpadLight in Login Items to finish setting up launch at login.")
+                        Text("Allow Padverge in Login Items to finish setting up launch at login.")
                             .foregroundStyle(.secondary)
                         HStack {
                             Button("Open Login Items", systemImage: "arrow.up.right.square") {
@@ -556,7 +556,7 @@ private struct SettingsView: View {
                         Text("Allow Accessibility access to keep the cursor still during gestures.")
                             .foregroundStyle(.secondary)
                         if #available(macOS 27.3, *) {
-                            Text("Use + to add this copy of TrackpadLight, then allow System & App Protection Override.")
+                            Text("Use + to add this copy of Padverge, then allow System & App Protection Override.")
                                 .foregroundStyle(.secondary)
                             Button("Open System & App Protection Override", systemImage: "arrow.up.right.square") {
                                 model.openAccessibility()
@@ -1017,7 +1017,7 @@ private struct AppExceptionsView: View {
     var body: some View {
         let apps = store.appExceptions
         VStack(alignment: .leading, spacing: 12) {
-            Text("TrackpadLight gestures pause automatically when any listed app is active.")
+            Text("Padverge gestures pause automatically when any listed app is active.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if apps.isEmpty {

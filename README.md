@@ -1,8 +1,8 @@
 **[Rusian 🇷🇺](#русский)**
 
-# TrackpadLight
+# Padverge
 
-TrackpadLight is a macOS menu bar app that turns the edges and corners of your MacBook’s built-in trackpad into controls for your Mac. Swipe along an edge to adjust a level, or touch a corner to run an action. Corner gestures work with a light touch and require no mechanical click.
+Padverge is a macOS menu bar app that turns the edges and corners of your MacBook’s built-in trackpad into controls for your Mac. Swipe along an edge to adjust a level, or touch a corner to run an action. Corner gestures work with a light touch and require no mechanical click.
 
 ## What it does
 
@@ -27,31 +27,29 @@ Assign up to **12 independent actions** across four corners. Each corner support
 - Lock your Mac or turn off the display.
 - Mute sound and restore the previous volume with the same gesture.
 - Take a screenshot of the entire screen or a selected area.
-- Launch an installed application or send a keyboard shortcut recorded in TrackpadLight.
+- Launch an installed application or send a keyboard shortcut recorded in Padverge.
 
 ### Settings and menu bar
 
 - Resize the four edge zones and four corner zones independently. The active-zone editor shows live touches so you can test the layout before saving.
 - Pause gestures automatically in selected applications. Each exception can be toggled separately.
 - See current display brightness, volume, and keyboard backlight in the menu bar panel. Pause or resume gestures, open Settings, or quit from the same panel.
-- Enable haptic feedback and on-screen adjustment indicators, require **⌥ Option** to activate gestures, or launch TrackpadLight at login.
+- Enable haptic feedback and on-screen adjustment indicators, require **⌥ Option** to activate gestures, or launch Padverge at login.
 - Choose the system, light, or dark theme. The interface is available in English and Russian, and a language change takes effect after restarting.
 - On first launch, an interactive walkthrough demonstrates gestures and guides you through the system permission required to use them.
 
 ## Getting started
 
-TrackpadLight targets **macOS 14 or later** and uses the built-in MacBook trackpad. Display brightness, keyboard backlight, and volume control depend on the connected hardware and audio output.
+Padverge targets **macOS 14 or later** and uses the built-in MacBook trackpad. Display brightness, keyboard backlight, and volume control depend on the connected hardware and audio output.
 
-To build from this repository, use Xcode with its macOS SDK and command-line tools. From the repository root, run the following commands to build the app, copy its artwork, and sign the resulting bundle for local use.
+To build from this repository, use Xcode with its macOS SDK and command-line tools. From the repository root, run the following commands to build and open the locally signed app.
 
 ```sh
 ./build.sh
-cp Resources/TrackpadLight.icns Resources/OnboardingLogo.png build/TrackpadLight.app/Contents/Resources/
-codesign --force --sign - build/TrackpadLight.app
-open build/TrackpadLight.app
+open build/Padverge.app
 ```
 
-Follow the on-screen onboarding to grant access. Depending on your macOS version, the relevant section in **Privacy & Security** is **Accessibility** or **System & App Protection Override**. After granting access, open TrackpadLight Settings from the onboarding window and configure your gestures on the **Trackpad** tab.
+Follow the on-screen onboarding to grant access. Depending on your macOS version, the relevant section in **Privacy & Security** is **Accessibility** or **System & App Protection Override**. After granting access, open Padverge Settings from the onboarding window and configure your gestures on the **Trackpad** tab.
 
 ## Implementation
 
@@ -61,7 +59,7 @@ The interface uses SwiftUI for Settings, onboarding, and the menu bar panel, wit
 
 ## Русский
 
-TrackpadLight — утилита для macOS, которая превращает кромки и углы встроенного трекпада MacBook в элементы управления. Проведи пальцем вдоль кромки, чтобы изменить уровень, или коснись угла, чтобы выполнить действие. Для угловых жестов достаточно лёгкого касания поверхности.
+Padverge — утилита для macOS, которая превращает кромки и углы встроенного трекпада MacBook в элементы управления. Проведи пальцем вдоль кромки, чтобы изменить уровень, или коснись угла, чтобы выполнить действие. Для угловых жестов достаточно лёгкого касания поверхности.
 
 ### Жесты по кромкам
 
@@ -84,7 +82,7 @@ TrackpadLight — утилита для macOS, которая превращае
 - Заблокировать Mac или выключить экран.
 - Заглушить звук и повторным жестом вернуть прежнюю громкость.
 - Сделать снимок всего экрана или выбранной области.
-- Запустить установленное приложение или выполнить записанное в TrackpadLight сочетание клавиш.
+- Запустить установленное приложение или выполнить записанное в Padverge сочетание клавиш.
 
 ### Настройки и строка меню
 
@@ -97,7 +95,7 @@ TrackpadLight — утилита для macOS, которая превращае
 
 ### Начало работы
 
-TrackpadLight рассчитан на **macOS 14 и новее** и использует встроенный трекпад MacBook. Регулировка яркости, подсветки клавиатуры и громкости зависит от оборудования и выбранного аудиовыхода.
+Padverge рассчитан на **macOS 14 и новее** и использует встроенный трекпад MacBook. Регулировка яркости, подсветки клавиатуры и громкости зависит от оборудования и выбранного аудиовыхода.
 
 Для сборки нужны Xcode, macOS SDK и инструменты командной строки. Запусти [команды сборки](#getting-started) из корня репозитория.
 

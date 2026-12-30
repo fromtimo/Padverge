@@ -109,7 +109,7 @@ private struct StatusPopoverView: View {
         let state = model.snapshot
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
-                Label("TrackpadLight", systemImage: "trackpad").font(.headline)
+                Label("Padverge", systemImage: "trackpad").font(.headline)
                 Spacer()
                 Text(state.status)
                     .font(.caption.weight(.medium))
@@ -129,7 +129,7 @@ private struct StatusPopoverView: View {
                 row(state.paused ? "Resume gestures" : "Pause gestures",
                     symbol: state.paused ? "play.circle" : "pause.circle", action: togglePause)
                 row("Settings…", symbol: "gearshape", action: settings)
-                row("Quit TrackpadLight", symbol: "power", action: quit)
+                row("Quit Padverge", symbol: "power", action: quit)
             }
         }
         .padding(14)

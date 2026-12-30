@@ -206,8 +206,8 @@ static BOOL ReadCursorPosition(CGPoint *position) {
         }];
     icon.template = YES;
     _item.button.image = icon;
-    _item.button.toolTip = @"TrackpadLight";
-    [_item.button setAccessibilityLabel:@"TrackpadLight"];
+    _item.button.toolTip = @"Padverge";
+    [_item.button setAccessibilityLabel:@"Padverge"];
 
     __weak AppDelegate *weakSelf = self;
     _statusPopover = [[TLStatusPopover alloc] initWithTogglePause:^{
@@ -743,7 +743,7 @@ static BOOL ReadCursorPosition(CGPoint *position) {
             NSDictionary *shortcut = [_preferences shortcutForCorner:corner gesture:gesture];
             if (!shortcut || ![self postModifiedShortcut:[shortcut[@"key"] unsignedShortValue]
                                                    flags:[shortcut[@"modifiers"] unsignedLongLongValue]]) {
-                _preferences.message = NSLocalizedString(@"Could not send the keyboard shortcut. Check TrackpadLight’s permissions and release the shortcut key.", nil);
+                _preferences.message = NSLocalizedString(@"Could not send the keyboard shortcut. Check Padverge’s permissions and release the shortcut key.", nil);
             }
             break;
         }

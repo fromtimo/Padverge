@@ -10,7 +10,7 @@ final class OnboardingWindow {
         model = OnboardingModel(hasAccess: hasAccess, readAccess: { TLAccessibilityAccess(false) }, completion: completion)
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 550),
                           styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
-        window.title = String(localized: "Welcome to TrackpadLight")
+        window.title = String(localized: "Welcome to Padverge")
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none

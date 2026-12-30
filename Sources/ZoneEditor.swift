@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-private let touchPreviewFrames = Notification.Name("TrackpadLightTouchPreviewFrame")
+private let touchPreviewFrames = Notification.Name("PadvergeTouchPreviewFrame")
 private let diagramSpace = "TrackpadZoneDiagram"
 
 struct PreviewFinger: Identifiable, Equatable {

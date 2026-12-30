@@ -6,7 +6,7 @@ mkdir -p build
 staging=$(mktemp -d "$PWD/build/.build.XXXXXXXX")
 trap 'rm -r -- "$staging"' EXIT
 
-app="$staging/TrackpadLight.app"
+app="$staging/Padverge.app"
 mkdir -p "$app/Contents/MacOS"
 cp Info.plist "$app/Contents/Info.plist"
 sdk=$(xcrun --show-sdk-path)
@@ -22,10 +22,11 @@ xcrun swiftc -O -parse-as-library -swift-version 5 -target "$arch-apple-macosx14
     -module-cache-path "$staging/module-cache" -import-objc-header Sources/SettingsStore.h Sources/*.swift "${objects[@]}" \
     -framework AppKit -framework CoreGraphics -framework ApplicationServices -framework CoreAudio \
     -framework IOKit -framework QuartzCore -framework CoreImage -framework ServiceManagement \
-    -o "$app/Contents/MacOS/TrackpadLight"
+    -o "$app/Contents/MacOS/Padverge"
 mkdir -p "$app/Contents/Resources"
+cp Resources/Padverge.icns Resources/OnboardingLogo.png "$app/Contents/Resources/"
 xcrun xcstringstool compile Resources/Localizable.xcstrings --output-directory "$app/Contents/Resources"
 codesign --force --sign - "$app"
-ditto "$app" "$PWD/build/TrackpadLight.app"
-codesign --verify "$PWD/build/TrackpadLight.app"
-print -r -- "$PWD/build/TrackpadLight.app"
+ditto "$app" "$PWD/build/Padverge.app"
+codesign --verify "$PWD/build/Padverge.app"
+print -r -- "$PWD/build/Padverge.app"

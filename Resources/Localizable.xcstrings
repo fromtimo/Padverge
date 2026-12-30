@@ -1,34 +1,34 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "Open TrackpadLight Settings": {
+    "Open Padverge Settings": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open TrackpadLight Settings"
+            "value": "Open Padverge Settings"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Открыть настройки TrackpadLight"
+            "value": "Открыть настройки Padverge"
           }
         }
       }
     },
-    "Welcome to TrackpadLight": {
+    "Welcome to Padverge": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Welcome to TrackpadLight"
+            "value": "Welcome to Padverge"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Добро пожаловать в TrackpadLight"
+            "value": "Добро пожаловать в Padverge"
           }
         }
       }
@@ -113,18 +113,18 @@
         }
       }
     },
-    "Give TrackpadLight permission to control your Mac with gestures.": {
+    "Give Padverge permission to control your Mac with gestures.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Give TrackpadLight permission to control your Mac with gestures."
+            "value": "Give Padverge permission to control your Mac with gestures."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Предоставьте TrackpadLight системный доступ для управления Mac с помощью жестов."
+            "value": "Предоставьте Padverge системный доступ для управления Mac с помощью жестов."
           }
         }
       }
@@ -193,18 +193,18 @@
         }
       }
     },
-    "This permission lets TrackpadLight keep the cursor still during gestures and perform your assigned actions.": {
+    "This permission lets Padverge keep the cursor still during gestures and perform your assigned actions.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This permission lets TrackpadLight keep the cursor still during gestures and perform your assigned actions."
+            "value": "This permission lets Padverge keep the cursor still during gestures and perform your assigned actions."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Доступ позволяет TrackpadLight удерживать курсор на месте во время жестов и выполнять назначенные вами действия."
+            "value": "Доступ позволяет Padverge удерживать курсор на месте во время жестов и выполнять назначенные вами действия."
           }
         }
       }
@@ -225,18 +225,18 @@
         }
       }
     },
-    "2. Use + to add TrackpadLight, then allow access.": {
+    "2. Use + to add Padverge, then allow access.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "2. Use + to add TrackpadLight, then allow access."
+            "value": "2. Use + to add Padverge, then allow access."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "2. Нажмите «+», добавьте TrackpadLight и разрешите доступ."
+            "value": "2. Нажмите «+», добавьте Padverge и разрешите доступ."
           }
         }
       }
@@ -257,18 +257,18 @@
         }
       }
     },
-    "2. Add TrackpadLight if needed, then turn on its switch.": {
+    "2. Add Padverge if needed, then turn on its switch.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "2. Add TrackpadLight if needed, then turn on its switch."
+            "value": "2. Add Padverge if needed, then turn on its switch."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "2. При необходимости добавьте TrackpadLight и включите переключатель рядом с ним."
+            "value": "2. При необходимости добавьте Padverge и включите переключатель рядом с ним."
           }
         }
       }
@@ -331,12 +331,12 @@
         }
       }
     },
-    "Could not restart TrackpadLight.": {
+    "Could not restart Padverge.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Не удалось перезапустить TrackpadLight."
+            "value": "Не удалось перезапустить Padverge."
           }
         }
       }
@@ -351,12 +351,12 @@
         }
       }
     },
-    "The language changes the next time TrackpadLight starts.": {
+    "The language changes the next time Padverge starts.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Язык изменится при следующем запуске TrackpadLight."
+            "value": "Язык изменится при следующем запуске Padverge."
           }
         }
       }
@@ -457,18 +457,18 @@
         }
       }
     },
-    "Could not send the keyboard shortcut. Check TrackpadLight’s permissions and release the shortcut key.": {
+    "Could not send the keyboard shortcut. Check Padverge’s permissions and release the shortcut key.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not send the keyboard shortcut. Check TrackpadLight’s permissions and release the shortcut key."
+            "value": "Could not send the keyboard shortcut. Check Padverge’s permissions and release the shortcut key."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Не удалось отправить сочетание клавиш. Проверьте разрешения TrackpadLight и отпустите клавиши сочетания."
+            "value": "Не удалось отправить сочетание клавиш. Проверьте разрешения Padverge и отпустите клавиши сочетания."
           }
         }
       }
@@ -537,18 +537,18 @@
         }
       }
     },
-    "TrackpadLight gestures pause automatically when any listed app is active.": {
+    "Padverge gestures pause automatically when any listed app is active.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "TrackpadLight gestures pause automatically when any listed app is active."
+            "value": "Padverge gestures pause automatically when any listed app is active."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Жесты TrackpadLight автоматически приостанавливаются, когда активно одно из перечисленных приложений."
+            "value": "Жесты Padverge автоматически приостанавливаются, когда активно одно из перечисленных приложений."
           }
         }
       }
@@ -745,12 +745,12 @@
         }
       }
     },
-    "Quit TrackpadLight": {
+    "Quit Padverge": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Завершить TrackpadLight"
+            "value": "Завершить Padverge"
           }
         }
       }
@@ -766,22 +766,22 @@
       }
     },
     "Hold duration": {"localizations":{"ru":{"stringUnit":{"state":"translated","value":"Длительность удержания"}}}},
-    "About TrackpadLight": {
+    "About Padverge": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "О программе TrackpadLight"
+            "value": "О программе Padverge"
           }
         }
       }
     },
-    "Hide TrackpadLight": {
+    "Hide Padverge": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Скрыть TrackpadLight"
+            "value": "Скрыть Padverge"
           }
         }
       }
@@ -1076,12 +1076,12 @@
         }
       }
     },
-    "TrackpadLight needs permission": {
+    "Padverge needs permission": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "TrackpadLight требуется разрешение"
+            "value": "Padverge требуется разрешение"
           }
         }
       }
@@ -1096,12 +1096,12 @@
         }
       }
     },
-    "Add TrackpadLight and enable it under Accessibility.": {
+    "Add Padverge and enable it under Accessibility.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Добавьте TrackpadLight и включите его в разделе «Универсальный доступ»."
+            "value": "Добавьте Padverge и включите его в разделе «Универсальный доступ»."
           }
         }
       }
@@ -1121,7 +1121,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Разрешите TrackpadLight в «Универсальном доступе», чтобы удерживать курсор на месте во время жестов."
+            "value": "Разрешите Padverge в «Универсальном доступе», чтобы удерживать курсор на месте во время жестов."
           }
         },
         "en": {
@@ -1137,7 +1137,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Разрешите TrackpadLight в «Универсальном доступе» для отправки медиаклавиш."
+            "value": "Разрешите Padverge в «Универсальном доступе» для отправки медиаклавиш."
           }
         },
         "en": {
@@ -1148,18 +1148,18 @@
         }
       }
     },
-    "Allow TrackpadLight in Login Items to finish setting up launch at login.": {
+    "Allow Padverge in Login Items to finish setting up launch at login.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Разрешите TrackpadLight в разделе «Объекты входа», чтобы завершить настройку автозапуска."
+            "value": "Разрешите Padverge в разделе «Объекты входа», чтобы завершить настройку автозапуска."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Allow TrackpadLight in Login Items to finish setting up launch at login."
+            "value": "Allow Padverge in Login Items to finish setting up launch at login."
           }
         }
       }
@@ -1926,18 +1926,18 @@
         }
       }
     },
-    "TrackpadLight Settings": {
+    "Padverge Settings": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Настройки TrackpadLight"
+            "value": "Настройки Padverge"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "TrackpadLight Settings"
+            "value": "Padverge Settings"
           }
         }
       }
@@ -2097,7 +2097,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Во время проверки жесты TrackpadLight приостановлены."
+            "value": "Во время проверки жесты Padverge приостановлены."
           }
         }
       }
@@ -2134,12 +2134,12 @@
         }
       }
     },
-    "Use + to add this copy of TrackpadLight, then allow System & App Protection Override.": {
+    "Use + to add this copy of Padverge, then allow System & App Protection Override.": {
       "localizations": {
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Нажмите «+», добавьте эту копию TrackpadLight и разрешите обход защиты системы и приложений."
+            "value": "Нажмите «+», добавьте эту копию Padverge и разрешите обход защиты системы и приложений."
           }
         }
       }

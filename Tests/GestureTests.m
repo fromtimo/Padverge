@@ -44,7 +44,7 @@ static void TestPost(CGEventTapLocation location, CGEventRef event) {
 #define CGEventPost TestPost
 #define MediaApplicationHasRunningAudio TestMediaApplicationHasRunningAudio
 #define dlsym TestMediaRemoteSymbol
-#define main TrackpadLightMain
+#define main PadvergeMain
 #import "main.m"
 #undef main
 

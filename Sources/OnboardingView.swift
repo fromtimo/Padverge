@@ -89,7 +89,7 @@ struct OnboardingView: View {
             .frame(width: 64, height: 64)
             .accessibilityHidden(true)
             .modifier(Entrance(progress: entrance(time, delay: 0, duration: 0.4), reduceMotion: reduceMotion))
-            Text("TrackpadLight")
+            Text("Padverge")
                 .font(.title3.weight(.semibold))
                 .modifier(Entrance(progress: entrance(time, delay: 0.15, duration: 0.45), reduceMotion: reduceMotion))
             VStack(spacing: 6) {
@@ -125,7 +125,7 @@ struct OnboardingView: View {
                     Text("One last step")
                         .font(.largeTitle.weight(.semibold))
                         .accessibilityAddTraits(.isHeader)
-                    Text("Give TrackpadLight permission to control your Mac with gestures.")
+                    Text("Give Padverge permission to control your Mac with gestures.")
                         .font(.title3)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -142,7 +142,7 @@ struct OnboardingView: View {
                 Button("Back") { model.navigate(to: .welcome, reduceMotion: reduceMotion) }
                     .disabled(model.changingStep || model.finishing)
                 Spacer()
-                let title: LocalizedStringKey = model.hasAccess ? "Open TrackpadLight Settings" : "Open System Settings"
+                let title: LocalizedStringKey = model.hasAccess ? "Open Padverge Settings" : "Open System Settings"
                 Button(title, systemImage: model.hasAccess ? "gearshape" : "arrow.up.right.square") {
                     if model.hasAccess {
                         model.openTrackpadSettings()
@@ -176,15 +176,15 @@ struct OnboardingView: View {
                     .font(.callout.weight(.medium))
                     .foregroundStyle(model.hasAccess ? Color.green : Color.secondary)
             }
-            Text("This permission lets TrackpadLight keep the cursor still during gestures and perform your assigned actions.")
+            Text("This permission lets Padverge keep the cursor still during gestures and perform your assigned actions.")
                 .foregroundStyle(.secondary)
             Divider()
             if #available(macOS 27.3, *) {
                 Text("1. Open System Settings and select System & App Protection Override.")
-                Text("2. Use + to add TrackpadLight, then allow access.")
+                Text("2. Use + to add Padverge, then allow access.")
             } else {
                 Text("1. Open System Settings and select Accessibility under Privacy & Security.")
-                Text("2. Add TrackpadLight if needed, then turn on its switch.")
+                Text("2. Add Padverge if needed, then turn on its switch.")
             }
         }
         .font(.callout)

@@ -30,7 +30,7 @@ BOOL TLAccessibilityAccess(BOOL prompt) {
     return AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options);
 }
 
-NSNotificationName const TLTouchPreviewFrame = @"TrackpadLightTouchPreviewFrame";
+NSNotificationName const TLTouchPreviewFrame = @"PadvergeTouchPreviewFrame";
 const double TLMinimumZoneWidth = 0.035;
 const double TLMaximumZoneWidth = 0.23;
 
@@ -120,7 +120,7 @@ BOOL TLGesturesAllowed(BOOL access, BOOL paused, BOOL excluded, BOOL preview, BO
 static NSString * const CornerSizesKey = @"TrackpadCornerSizes";
 static NSString * const ExceptionsKey = @"TrackpadAppExceptions";
 
-NSNotificationName const TLSettingsDidChange = @"TrackpadLightSettingsDidChange";
+NSNotificationName const TLSettingsDidChange = @"PadvergeSettingsDidChange";
 static NSString * const ChangeKind = @"kind";
 static NSString * const EdgesKey = @"TrackpadEdges";
 static NSString * const CornersKey = @"TrackpadCorners";

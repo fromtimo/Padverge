@@ -2,10 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleDisplayName</key>
+	<string>Padverge</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleExecutable</key>
-	<string>TrackpadLight</string>
+	<string>Padverge</string>
 	<key>CFBundleIdentifier</key>
 	<string>local.trackpadlight.app</string>
 	<key>CFBundleLocalizations</key>
@@ -14,9 +16,9 @@
 		<string>ru</string>
 	</array>
 	<key>CFBundleIconFile</key>
-	<string>TrackpadLight.icns</string>
+	<string>Padverge.icns</string>
 	<key>CFBundleName</key>
-	<string>TrackpadLight</string>
+	<string>Padverge</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
