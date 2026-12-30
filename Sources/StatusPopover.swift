@@ -7,6 +7,7 @@ final class StatusPopover: NSObject, NSPopoverDelegate {
     private let model = StatusPopoverModel()
     private let togglePause: () -> Void
     private weak var anchor: NSStatusBarButton?
+    private var actionAfterClose: (() -> Void)?
 
     @objc(initWithTogglePause:settings:quit:)
     init(togglePause: @escaping () -> Void, settings: @escaping () -> Void, quit: @escaping () -> Void) {
@@ -36,29 +37,36 @@ final class StatusPopover: NSObject, NSPopoverDelegate {
         button.highlight(true)
     }
 
-    @objc(updateBrightness:volume:keyboard:paused:hasAccess:listening:)
+    @objc(updateBrightness:volume:keyboard:paused:hasAccess:listening:excluded:preview:recording:)
     func update(brightness: NSNumber?, volume: NSNumber?, keyboard: NSNumber?,
-                paused: Bool, hasAccess: Bool, listening: Bool) {
+                paused: Bool, hasAccess: Bool, listening: Bool, excluded: String?, preview: Bool, recording: Bool) {
         let snapshot = StatusPopoverModel.Snapshot(
             brightness: brightness?.doubleValue, volume: volume?.doubleValue,
-            keyboard: keyboard?.doubleValue, paused: paused, hasAccess: hasAccess, listening: listening
+            keyboard: keyboard?.doubleValue, paused: paused, hasAccess: hasAccess, listening: listening,
+            excluded: excluded, preview: preview, recording: recording
         )
         if snapshot != model.snapshot { model.snapshot = snapshot }
         popover.appearance = NSApp.appearance
     }
 
     func popoverDidShow(_ notification: Notification) {
-        NSApp.activate()
         popover.contentViewController?.view.window?.makeKey()
     }
 
     func popoverDidClose(_ notification: Notification) {
         anchor?.highlight(false)
+        guard let action = actionAfterClose else { return }
+        actionAfterClose = nil
+        DispatchQueue.main.async(execute: action)
     }
 
     private func closeAndRun(_ action: @escaping () -> Void) {
+        guard popover.isShown else {
+            DispatchQueue.main.async(execute: action)
+            return
+        }
+        actionAfterClose = action
         popover.performClose(nil)
-        DispatchQueue.main.async(execute: action)
     }
 }
 
@@ -70,13 +78,22 @@ private final class StatusPopoverModel: ObservableObject {
         var paused = false
         var hasAccess = false
         var listening = false
+        var excluded: String?
+        var preview = false
+        var recording = false
 
         var status: LocalizedStringKey {
-            if paused { return "Paused" }
             if !hasAccess { return "Permission required" }
+            if let excluded { return "Paused in \(excluded)" }
+            if paused { return "Paused" }
+            if recording { return "Recording shortcut" }
+            if preview { return "Testing active zones" }
             return listening ? "Active" : "Trackpad unavailable"
         }
-        var active: Bool { !paused && hasAccess && listening }
+        var statusColor: Color {
+            if !hasAccess { return .red }
+            return listening && TLGesturesAllowed(hasAccess, paused, excluded != nil, preview, recording) ? .green : .secondary
+        }
     }
 
     @Published var snapshot = Snapshot()
@@ -96,10 +113,10 @@ private struct StatusPopoverView: View {
                 Spacer()
                 Text(state.status)
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(state.active ? Color.green : Color.secondary)
+                    .foregroundStyle(state.statusColor)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background((state.active ? Color.green : Color.secondary).opacity(0.13), in: Capsule())
+                    .background(state.statusColor.opacity(0.13), in: Capsule())
             }
             Divider()
             VStack(spacing: 9) {

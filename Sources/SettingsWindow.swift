@@ -5,27 +5,49 @@ import UniformTypeIdentifiers
 
 private let settingsChanged = Notification.Name("TrackpadLightSettingsDidChange")
 
-private func openAccessibilitySettings() {
+func openAccessibilitySettings() {
     guard let pane = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") else { return }
     NSWorkspace.shared.open(pane)
 }
 
+func requestTrackpadAccessibility() {
+    if !TLAccessibilityAccess(true) { openAccessibilitySettings() }
+}
+
 private enum SettingsTab: String, CaseIterable {
-    case general, trackpad
+    case general, trackpad, exceptions
     var title: String {
         switch self {
         case .general: String(localized: "General")
         case .trackpad: String(localized: "Trackpad")
+        case .exceptions: String(localized: "Exceptions")
         }
     }
-    var symbol: String { self == .general ? "gearshape" : "trackpad" }
+    var symbol: String {
+        switch self {
+        case .general: "gearshape"
+        case .trackpad: "trackpad"
+        case .exceptions: "app.badge"
+        }
+    }
     var identifier: NSToolbarItem.Identifier { .init(rawValue) }
+}
+
+private struct ShortcutTarget: Identifiable {
+    let corner: TLCorner
+    let gesture: TLCornerGesture
+    let draft: ShortcutDraft
+    var id: Int { corner.rawValue * 3 + gesture.rawValue }
 }
 
 private final class SettingsModel: ObservableObject {
     let store = TLSettingsStore.shared
+    let launchLanguage = TLSettingsStore.shared.applicationLanguage
     @Published var tab = SettingsTab.general
     @Published var selected: Region?
+    @Published var shortcutTarget: ShortcutTarget?
+    @Published var exceptionSelection: String?
+    @Published var invalidException = false
     @Published var hovered: Region?
     let zoneEditor = ZoneEditorModel()
     @Published var editZones = false
@@ -33,7 +55,29 @@ private final class SettingsModel: ObservableObject {
     @Published var selectionError = false
     @Published var loginStatus = SMAppService.mainApp.status
     @Published var loginError: String?
+    @Published var restartError = false
     @Published var permissionGranted = TLAccessibilityAccess(false)
+
+    func restartApplication() {
+        let helper = Process()
+        helper.executableURL = URL(fileURLWithPath: "/bin/sh")
+        // Wait for normal termination so that only one process handles trackpad input.
+        helper.arguments = ["-c", """
+            attempts=0
+            while kill -0 "$1" 2>/dev/null; do
+                [ "$attempts" -lt 100 ] || exit 1
+                attempts=$((attempts + 1))
+                sleep 0.1
+            done
+            exec /usr/bin/open -a "$2" --args --show-settings-after-restart
+            """, "restart-trackpadlight", String(ProcessInfo.processInfo.processIdentifier), Bundle.main.bundlePath]
+        do {
+            try helper.run()
+            NSApp.terminate(nil)
+        } catch {
+            restartError = true
+        }
+    }
 
     func refreshSystemState() {
         loginStatus = SMAppService.mainApp.status
@@ -66,23 +110,89 @@ private final class SettingsModel: ObservableObject {
     }
 }
 
+@MainActor
 @objc(TLSettingsWindow)
 final class SettingsWindow: NSObject, NSToolbarDelegate, NSWindowDelegate {
     private static let shared = SettingsWindow()
     private let model = SettingsModel()
     private var window: NSWindow?
-    private var permissionPanel: NSPanel?
+    private var permissionWindow: NSWindow?
+    private var onboarding: OnboardingWindow?
     private var presentationID = 0
     private var settingsOpen = false
     private static let preferredContentSize = NSSize(width: 736, height: 556)
+    private static let dockIcon = Bundle.main.url(forResource: "TrackpadLight", withExtension: "icns")
+        .flatMap { NSImage(contentsOf: $0) }
 
-    @objc static func show() {
-        shared.present(on: NSScreen.main)
+    @objc(showAtLaunchWithAccess:requestedSettings:)
+    static func showAtLaunch(hasAccess: Bool, requestedSettings: Bool) {
+        shared.presentRequestedWindow(hasAccess: hasAccess, requestedSettings: requestedSettings, on: NSScreen.main)
     }
 
     @objc static func showOnPointerDisplay() {
         let pointer = NSEvent.mouseLocation
-        shared.present(on: NSScreen.screens.first { $0.frame.contains(pointer) } ?? NSScreen.main)
+        let display = NSScreen.screens.first { $0.frame.contains(pointer) } ?? NSScreen.main
+        shared.presentRequestedWindow(hasAccess: TLAccessibilityAccess(false), requestedSettings: true, on: display)
+    }
+
+    @objc static func reopenFromWorkspace() {
+        shared.presentRequestedWindow(hasAccess: TLAccessibilityAccess(false), requestedSettings: true,
+                                      on: NSScreen.main, activate: false)
+    }
+
+    @objc static func accessDidChange(_ granted: Bool) {
+        if !shared.model.store.hasCompletedOnboarding {
+            guard let onboarding = shared.onboarding else { return }
+            onboarding.model.updateAccess(granted)
+            if granted && onboarding.model.step == .permission {
+                shared.presentForegroundWindow(onboarding.window, activate: true)
+            }
+        } else if granted {
+            shared.permissionWindow?.close()
+        } else {
+            shared.presentPermissionWindow()
+        }
+    }
+
+    private func presentRequestedWindow(hasAccess: Bool, requestedSettings: Bool, on screen: NSScreen?, activate: Bool = true) {
+        switch TLWindowForLaunch(model.store.hasCompletedOnboarding, hasAccess, requestedSettings) {
+        case .onboarding:
+            if onboarding == nil {
+                let display = screen ?? NSScreen.main ?? NSScreen.screens.first
+                let available = display?.visibleFrame ?? NSRect(x: 0, y: 0, width: 760, height: 580)
+                let config = OnboardingWindow(hasAccess: hasAccess, surface: model.store.trackpadSurfaceSize,
+                                              available: available) { [weak self] in self?.finishOnboarding() }
+                config.window.delegate = self
+                onboarding = config
+            }
+            if let onboarding { presentForegroundWindow(onboarding.window, activate: activate) }
+        case .permission: presentPermissionWindow(activate: activate)
+        case .settings: present(on: screen, activate: activate)
+        default: break
+        }
+    }
+
+    private func finishOnboarding() {
+        guard let onboarding else { return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.16
+            onboarding.window.animator().alphaValue = 0
+        } completionHandler: { [weak self, weak onboarding] in
+            DispatchQueue.main.async {
+                guard let self, let onboarding, self.onboarding === onboarding else { return }
+                let granted = TLAccessibilityAccess(false)
+                guard granted, onboarding.model.step == .permission else {
+                    onboarding.window.alphaValue = 1
+                    onboarding.model.updateAccess(granted)
+                    return
+                }
+                let display = onboarding.window.screen ?? NSScreen.main
+                self.model.store.hasCompletedOnboarding = true
+                // Mark Settings as open before closing the welcome window so the app stays regular.
+                self.present(on: display, tab: .trackpad)
+                onboarding.window.close()
+            }
+        }
     }
 
     @objc static func installApplicationMenu() {
@@ -136,53 +246,52 @@ final class SettingsWindow: NSObject, NSToolbarDelegate, NSWindowDelegate {
     }
 
     @objc private func openSettingsFromMenu() {
-        if TLAccessibilityAccess(false) { Self.show() }
-        else { Self.showPermissionRequired() }
+        Self.showOnPointerDisplay()
     }
 
     @objc private func closeSettingsFromMenu() {
-        guard let window else { return }
+        if let onboarding {
+            onboarding.window.close()
+            return
+        }
+        if let permissionWindow, permissionWindow.isKeyWindow || !settingsOpen {
+            permissionWindow.close()
+            return
+        }
+        guard settingsOpen, let window else { return }
         if let sheet = window.attachedSheet {
             window.endSheet(sheet, returnCode: .cancel)
         }
         window.close()
     }
 
-    @objc static func showPermissionRequired() {
-        if shared.permissionPanel == nil {
-            let panel = NSPanel(
+    private func presentPermissionWindow(activate: Bool = true) {
+        if permissionWindow == nil {
+            let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 420, height: 260),
                 styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false
             )
-            panel.titleVisibility = .hidden
-            panel.titlebarAppearsTransparent = true
-            panel.titlebarSeparatorStyle = .none
-            panel.backgroundColor = .windowBackgroundColor
-            panel.isReleasedWhenClosed = false
-            panel.hidesOnDeactivate = false
-            panel.level = .normal
-            panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-            panel.contentViewController = NSHostingController(rootView: PermissionRequiredView())
-            shared.permissionPanel = panel
+            window.title = String(localized: "TrackpadLight needs permission")
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.titlebarSeparatorStyle = .none
+            window.backgroundColor = .windowBackgroundColor
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            window.contentViewController = NSHostingController(rootView: PermissionRequiredView())
+            permissionWindow = window
         }
-        guard let panel = shared.permissionPanel else { return }
-        if !panel.isVisible, let display = NSScreen.main ?? NSScreen.screens.first {
-            panel.contentView?.layoutSubtreeIfNeeded()
-            let fittingSize = panel.contentView?.fittingSize ?? panel.frame.size
-            let preferredFrame = panel.frameRect(forContentRect: NSRect(origin: .zero, size: fittingSize))
-            panel.setFrame(centeredFrame(size: preferredFrame.size, in: display.visibleFrame), display: false)
+        guard let permissionWindow else { return }
+        if !permissionWindow.isVisible, let display = NSScreen.main ?? NSScreen.screens.first {
+            permissionWindow.contentView?.layoutSubtreeIfNeeded()
+            let fittingSize = permissionWindow.contentView?.fittingSize ?? permissionWindow.frame.size
+            let preferredFrame = permissionWindow.frameRect(forContentRect: NSRect(origin: .zero, size: fittingSize))
+            permissionWindow.setFrame(Self.centeredFrame(size: preferredFrame.size, in: display.visibleFrame), display: false)
         }
-        NSApp.activate()
-        panel.makeKeyAndOrderFront(nil)
-        panel.orderFrontRegardless()
+        presentForegroundWindow(permissionWindow, activate: activate)
     }
 
-    @objc static func dismissPermissionRequired() {
-        shared.permissionPanel?.close()
-        shared.permissionPanel = nil
-    }
-
-    private func present(on screen: NSScreen?) {
+    private func present(on screen: NSScreen?, tab: SettingsTab = .general, activate: Bool = true) {
         if window == nil {
             let window = NSWindow(
                 contentRect: NSRect(origin: .zero, size: Self.preferredContentSize),
@@ -198,30 +307,55 @@ final class SettingsWindow: NSObject, NSToolbarDelegate, NSWindowDelegate {
             toolbar.allowsUserCustomization = false
             window.toolbar = toolbar
             toolbar.selectedItemIdentifier = model.tab.identifier
-            window.contentView = NSHostingView(rootView: SettingsView(model: model))
+            let hosting = NSHostingView(rootView: SettingsView(model: model))
+            // The window owns its size, independently of each tab’s ideal size.
+            hosting.sizingOptions = []
+            window.contentView = hosting
             self.window = window
         }
         guard let window else { return }
         if !settingsOpen {
-            model.tab = .general
-            window.toolbar?.selectedItemIdentifier = SettingsTab.general.identifier
+            model.tab = tab
+            window.toolbar?.selectedItemIdentifier = tab.identifier
             if let display = screen ?? NSScreen.main ?? NSScreen.screens.first {
                 center(window, in: display.visibleFrame)
             }
         }
 
         settingsOpen = true
+        model.refreshSystemState()
+        presentForegroundWindow(window, activate: activate)
+    }
+
+    private func presentForegroundWindow(_ window: NSWindow, activate: Bool) {
         presentationID += 1
         let request = presentationID
-        if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
-        model.refreshSystemState()
-        // Activate after the status menu has stopped tracking and AppKit has applied the new policy.
+        let promoted = NSApp.activationPolicy() != .regular
+        if promoted {
+            NSApp.setActivationPolicy(.regular)
+            if let icon = Self.dockIcon { NSApp.applicationIconImage = icon }
+        }
+
         DispatchQueue.main.async {
             guard request == self.presentationID else { return }
-            NSApp.activate()
             if NSApp.isHidden { NSApp.unhide(nil) }
             if window.isMiniaturized { window.deminiaturize(nil) }
             window.makeKeyAndOrderFront(nil)
+
+            // LaunchServices brokers foreground activation when another app owns focus.
+            // Its reopen callback shows the window without making another activation request.
+            guard activate, promoted || !NSApp.isActive else { return }
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = true
+            configuration.createsNewApplicationInstance = false
+            configuration.addsToRecentItems = false
+            NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { _, error in
+                guard error != nil else { return }
+                DispatchQueue.main.async {
+                    guard request == self.presentationID, window.isVisible else { return }
+                    NSApp.activate()
+                }
+            }
         }
     }
 
@@ -242,18 +376,42 @@ final class SettingsWindow: NSObject, NSToolbarDelegate, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        settingsOpen = false
+        guard let closing = notification.object as? NSWindow else { return }
+        if let onboarding, closing === onboarding.window {
+            onboarding.model.cancel()
+            self.onboarding = nil
+        } else if closing === permissionWindow {
+            permissionWindow = nil
+        } else if closing === window {
+            settingsOpen = false
+            model.store.recordingShortcut = false
+            model.shortcutTarget = nil
+            model.zoneEditor.close()
+            model.editZones = false
+            model.selected = nil
+            model.hovered = nil
+        }
+        guard !settingsOpen, permissionWindow == nil, onboarding == nil else { return }
         presentationID += 1
         let request = presentationID
-        model.zoneEditor.close()
-        model.editZones = false
-        model.selected = nil
-        model.hovered = nil
         DispatchQueue.main.async {
             guard request == self.presentationID else { return }
             NSApp.setActivationPolicy(.accessory)
         }
     }
+
+    private func updateOnboardingVisibility(_ notification: Notification) {
+        guard let onboarding, notification.object as? NSWindow === onboarding.window else { return }
+        let window = onboarding.window
+        onboarding.model.setDemoVisible(window.isVisible && !window.isMiniaturized &&
+                                        window.isKeyWindow && window.occlusionState.contains(.visible))
+    }
+
+    func windowDidBecomeKey(_ notification: Notification) { updateOnboardingVisibility(notification) }
+    func windowDidResignKey(_ notification: Notification) { updateOnboardingVisibility(notification) }
+    func windowDidMiniaturize(_ notification: Notification) { updateOnboardingVisibility(notification) }
+    func windowDidDeminiaturize(_ notification: Notification) { updateOnboardingVisibility(notification) }
+    func windowDidChangeOcclusionState(_ notification: Notification) { updateOnboardingVisibility(notification) }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         SettingsTab.allCases.map(\.identifier)
@@ -304,7 +462,7 @@ private struct PermissionRequiredView: View {
                     .foregroundStyle(.secondary)
             }
             Button("Open System Settings", systemImage: "arrow.up.right.square") {
-                if !TLAccessibilityAccess(true) { openAccessibilitySettings() }
+                requestTrackpadAccessibility()
             }
             .buttonStyle(.borderedProminent)
             .keyboardShortcut(.defaultAction)
@@ -321,7 +479,11 @@ private struct SettingsView: View {
 
     var body: some View {
         Group {
-            if model.tab == .general { general } else { TrackpadSettings(model: model) }
+            switch model.tab {
+            case .general: general
+            case .trackpad: TrackpadSettings(model: model)
+            case .exceptions: AppExceptionsView(model: model)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
@@ -340,6 +502,22 @@ private struct SettingsView: View {
                     get: { model.loginStatus == .enabled },
                     set: { model.setLogin($0) }
                 ))
+                Picker("App Language", selection: model.binding(\.applicationLanguage)) {
+                    Text(verbatim: "Русский").tag("ru")
+                    Text(verbatim: "English").tag("en")
+                }
+                if model.store.applicationLanguage != model.launchLanguage {
+                    HStack {
+                        Text("The language changes the next time TrackpadLight starts.")
+                            .font(.callout).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Restart") { model.restartApplication() }
+                    }
+                }
+                if model.restartError {
+                    Text("Could not restart TrackpadLight.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
                 if model.loginStatus == .requiresApproval {
                     VStack(alignment: .leading, spacing: 7) {
                         Text("Allow TrackpadLight in Login Items to finish setting up launch at login.")
@@ -445,7 +623,7 @@ private extension TLCornerAction {
         [.lock, .sleepDisplay, .notificationCenter, .controlCenter, .toggleMute],
         [.quickNote],
         [.screenshotScreen, .screenshotArea],
-        [.openApp]
+        [.openApp, .shortcut]
     ]
     var title: String {
         switch self {
@@ -453,6 +631,7 @@ private extension TLCornerAction {
         case .lock: String(localized: "Lock Mac")
         case .sleepDisplay: String(localized: "Turn off display")
         case .openApp: String(localized: "Open application…")
+        case .shortcut: String(localized: "Keyboard Shortcut…")
         case .missionControl: String(localized: "Mission Control")
         case .spotlight: String(localized: "Spotlight")
         case .quickNote: String(localized: "Quick Note")
@@ -470,6 +649,7 @@ private extension TLCornerAction {
         case .lock: "lock"
         case .sleepDisplay: "display"
         case .openApp: "app"
+        case .shortcut: "keyboard"
         case .missionControl: "rectangle.3.group"
         case .spotlight: "magnifyingglass"
         case .quickNote: "note.text"
@@ -561,6 +741,11 @@ private struct TrackpadSettings: View {
         .sheet(isPresented: $model.editZones, onDismiss: model.zoneEditor.close) {
             ZoneEditor(model: model.zoneEditor)
         }
+        .sheet(item: $model.shortcutTarget) { target in
+            ShortcutRecorder(store: store, save: { shortcut in
+                store.assignShortcut(shortcut.key, modifiers: shortcut.modifiers, to: target.corner, gesture: target.gesture)
+            }, draft: target.draft)
+        }
         .alert("Restore default assignments?", isPresented: $model.confirmReset) {
             Button("Cancel", role: .cancel) {}
             Button("Restore Defaults", role: .destructive) {
@@ -607,41 +792,57 @@ private struct TrackpadSettings: View {
     private func edgeTile(_ edge: TLEdge, width: CGFloat? = nil, height: CGFloat) -> some View {
         let region = Region.edge(edge)
         let current = store.action(for: edge)
-        let title = current.title
-        let empty = current == .none
-        let image = NSImage(systemSymbolName: current.symbol, accessibilityDescription: nil)
-        let choiceGroups: [[RegionMenu.Choice]] = TLEdgeAction.choiceGroups.map { group in
-            group.map { action in
-                .init(title: action.title, symbol: action.symbol, chosen: current == action) {
-                    store.assign(edge, action: action)
-                }
+        let presented = selection(for: region)
+        return Button { presented.wrappedValue.toggle() } label: {
+            VStack(spacing: 4) {
+                Image(systemName: current.symbol).font(.system(size: 17))
+                    .foregroundStyle(presented.wrappedValue ? Color.accentColor : Color.secondary)
+                Text(region.title).font(.caption).foregroundStyle(.secondary)
+                Text(current.title).font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(current == .none ? .secondary : .primary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+            }
+            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .background {
+                if presented.wrappedValue { Color.accentColor.opacity(0.16) }
+                else if model.hovered == region { Color(nsColor: .controlAccentColor).opacity(0.08) }
+                else { Color(nsColor: .controlBackgroundColor) }
             }
         }
-        return RegionTile(region: region, title: title, image: image, empty: empty,
-                          selected: model.selected == region, hovered: model.hovered == region,
-                          choiceGroups: choiceGroups, onOpen: { model.selected = region },
-                          onClose: { if model.selected == region { model.selected = nil } },
-                          onHover: { inside in
-                              if inside { model.hovered = region }
-                              else if model.hovered == region { model.hovered = nil }
-                          })
-            .frame(width: width).frame(maxWidth: width == nil ? .infinity : nil).frame(height: height)
+        .buttonStyle(.plain)
+        .accessibilityLabel(region.title)
+        .accessibilityValue(current.title)
+        .onHover { hover(region, inside: $0) }
+        .popover(isPresented: presented, arrowEdge: .bottom) { EdgeSettings(edge: edge, model: model) }
+        .frame(width: width).frame(maxWidth: width == nil ? .infinity : nil).frame(height: height)
+    }
+
+    private func selection(for region: Region) -> Binding<Bool> {
+        Binding(get: { model.selected == region }, set: { open in
+            if open { model.selected = region }
+            else if model.selected == region { model.selected = nil }
+        })
+    }
+
+    private func hover(_ region: Region, inside: Bool) {
+        if inside { model.hovered = region }
+        else if model.hovered == region { model.hovered = nil }
     }
 
     private func cornerActionTitle(_ corner: TLCorner, gesture: TLCornerGesture) -> String {
         let action = store.action(for: corner, gesture: gesture)
+        if action == .shortcut, let shortcut = RecordedShortcut(settings: store.shortcut(for: corner, gesture: gesture)) {
+            return shortcut.title
+        }
         return action == .openApp ? store.applicationName(for: corner, gesture: gesture) ?? action.title : action.title
     }
 
     private func cornerTile(_ corner: TLCorner) -> some View {
         let region = Region.corner(corner)
-        let presented = Binding(
-            get: { model.selected == region },
-            set: { open in
-                if open { model.selected = region }
-                else if model.selected == region { model.selected = nil }
-            }
-        )
+        let presented = selection(for: region)
         return Button {
             presented.wrappedValue.toggle()
         } label: {
@@ -673,10 +874,7 @@ private struct TrackpadSettings: View {
         .accessibilityValue(TLCornerGesture.choices.map { gesture in
             "\(gesture.title) — \(cornerActionTitle(corner, gesture: gesture))"
         }.joined(separator: ", "))
-        .onHover { inside in
-            if inside { model.hovered = region }
-            else if model.hovered == region { model.hovered = nil }
-        }
+        .onHover { hover(region, inside: $0) }
         .popover(isPresented: presented, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(TLCornerGesture.choices, id: \.self) { gesture in
@@ -735,6 +933,12 @@ private struct TrackpadSettings: View {
                         if action == .openApp {
                             model.selected = nil
                             DispatchQueue.main.async { chooseApplication(for: corner, gesture: gesture) }
+                        } else if action == .shortcut {
+                            model.selected = nil
+                            DispatchQueue.main.async {
+                                let draft = ShortcutDraft(RecordedShortcut(settings: store.shortcut(for: corner, gesture: gesture)))
+                                model.shortcutTarget = ShortcutTarget(corner: corner, gesture: gesture, draft: draft)
+                            }
                         } else {
                             store.assign(corner, gesture: gesture, action: action)
                         }
@@ -754,124 +958,122 @@ private struct TrackpadSettings: View {
     }
 
     private func chooseApplication(for corner: TLCorner, gesture: TLCornerGesture) {
-        let panel = NSOpenPanel()
-        panel.title = String(localized: "Choose an application")
-        panel.prompt = String(localized: "Choose")
-        panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
-        panel.allowedContentTypes = [.application]
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.treatsFilePackagesAsDirectories = false
-        guard let window = NSApp.mainWindow ?? NSApp.keyWindow else { return }
-        panel.beginSheetModal(for: window) { result in
-            guard result == .OK, let url = panel.url else { return }
+        chooseInstalledApplication { url in
             if !store.assignApplication(url, to: corner, gesture: gesture) { model.selectionError = true }
         }
     }
 }
 
-private struct RegionTile: View {
-    let region: Region
-    let title: String
-    let image: NSImage?
-    let empty: Bool
-    let selected: Bool
-    let hovered: Bool
-    let choiceGroups: [[RegionMenu.Choice]]
-    let onOpen: () -> Void
-    let onClose: () -> Void
-    let onHover: (Bool) -> Void
-
-    var body: some View {
-        VStack(spacing: 4) {
-            if let image {
-                Image(nsImage: image).resizable().scaledToFit().frame(width: 17, height: 17)
-                    .foregroundStyle(selected ? Color.accentColor : Color.secondary)
-            }
-            Text(region.title).font(.caption).foregroundStyle(.secondary)
-            Text(title)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(empty ? .secondary : .primary)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-        }
-        .padding(.horizontal, 6)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background {
-            if selected { Color.accentColor.opacity(0.16) }
-            else if hovered { Color(nsColor: .controlAccentColor).opacity(0.08) }
-            else { Color(nsColor: .controlBackgroundColor) }
-        }
-        .accessibilityHidden(true)
-        .overlay {
-            RegionMenu(label: region.title, value: title, choiceGroups: choiceGroups, onOpen: onOpen, onClose: onClose)
-        }
-        .onHover(perform: onHover)
+private func chooseInstalledApplication(_ selection: @escaping (URL) -> Void) {
+    guard let window = NSApp.mainWindow ?? NSApp.keyWindow else { return }
+    let panel = NSOpenPanel()
+    panel.title = String(localized: "Choose an application")
+    panel.prompt = String(localized: "Choose")
+    panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
+    panel.allowedContentTypes = [.application]
+    panel.allowsMultipleSelection = false
+    panel.canChooseDirectories = false
+    panel.treatsFilePackagesAsDirectories = false
+    panel.beginSheetModal(for: window) { result in
+        if result == .OK, let url = panel.url { selection(url) }
     }
 }
 
-private struct RegionMenu: NSViewRepresentable {
-    struct Choice {
-        let title: String
-        let symbol: String
-        let chosen: Bool
-        let apply: () -> Void
-    }
-    let label: String
-    let value: String
-    let choiceGroups: [[Choice]]
-    let onOpen: () -> Void
-    let onClose: () -> Void
+private struct EdgeSettings: View {
+    let edge: TLEdge
+    @ObservedObject var model: SettingsModel
+    private var store: TLSettingsStore { model.store }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeNSView(context: Context) -> NSButton {
-        let button = NSButton(title: "", target: context.coordinator, action: #selector(Coordinator.open(_:)))
-        button.isBordered = false
-        button.focusRingType = .exterior
-        return button
-    }
-
-    func updateNSView(_ button: NSButton, context: Context) {
-        context.coordinator.choiceGroups = choiceGroups
-        context.coordinator.onOpen = onOpen
-        context.coordinator.onClose = onClose
-        button.setAccessibilityLabel(label)
-        button.setAccessibilityValue(value)
-        button.setAccessibilityHelp(String(localized: "Choose an action"))
-        button.toolTip = label
-    }
-
-    final class Coordinator: NSObject {
-        var choiceGroups: [[Choice]] = []
-        var onOpen: (() -> Void)?
-        var onClose: (() -> Void)?
-
-        @objc func open(_ button: NSButton) {
-            onOpen?()
-            defer { onClose?() }
-            let menu = NSMenu()
-            var choiceIndex = 0
-            for group in choiceGroups {
-                if menu.numberOfItems > 0 { menu.addItem(.separator()) }
-                for choice in group {
-                    let item = NSMenuItem(title: choice.title, action: #selector(choose(_:)), keyEquivalent: "")
-                    item.target = self
-                    item.tag = choiceIndex
-                    item.state = choice.chosen ? .on : .off
-                    item.image = NSImage(systemSymbolName: choice.symbol, accessibilityDescription: nil)
-                    menu.addItem(item)
-                    choiceIndex += 1
-                }
+    var body: some View {
+        let action = store.action(for: edge)
+        let region = Region.edge(edge)
+        VStack(alignment: .leading, spacing: 12) {
+            Label(region.title, systemImage: action == .none ? "trackpad" : action.symbol)
+                .font(.headline)
+            HStack {
+                Text("Action")
+                Spacer()
+                Menu {
+                    ForEach(TLEdgeAction.choiceGroups.indices, id: \.self) { index in
+                        if index > 0 { Divider() }
+                        ForEach(TLEdgeAction.choiceGroups[index], id: \.self) { choice in
+                            Button { store.assign(edge, action: choice) } label: {
+                                Label(choice.title, systemImage: action == choice ? "checkmark" : choice.symbol)
+                            }
+                        }
+                    }
+                } label: { Text(action.title) }
             }
-            menu.popUp(positioning: nil, at: NSPoint(x: 8, y: button.isFlipped ? button.bounds.maxY : button.bounds.minY), in: button)
         }
+        .padding(14)
+        .frame(width: 335)
+    }
+}
 
-        @objc func choose(_ item: NSMenuItem) {
-            let choices = choiceGroups.flatMap { $0 }
-            guard choices.indices.contains(item.tag) else { return }
-            let apply = choices[item.tag].apply
-            DispatchQueue.main.async(execute: apply)
+private struct AppExceptionsView: View {
+    @ObservedObject var model: SettingsModel
+    private var store: TLSettingsStore { model.store }
+
+    var body: some View {
+        let apps = store.appExceptions
+        VStack(alignment: .leading, spacing: 12) {
+            Text("TrackpadLight gestures pause automatically when any listed app is active.")
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if apps.isEmpty {
+                VStack(spacing: 10) {
+                    Text("No App Exceptions").foregroundStyle(.secondary)
+                    Button("Add Application", action: add)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                List(selection: $model.exceptionSelection) {
+                    ForEach(apps, id: \.identifier) { app in
+                        let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.identifier)
+                        let name = url.map { FileManager.default.displayName(atPath: $0.path) } ?? app.name
+                        let displayName = name.lowercased().hasSuffix(".app") ? String(name.dropLast(4)) : name
+                        HStack {
+                            Image(nsImage: NSWorkspace.shared.icon(forFile: url?.path ?? app.path))
+                                .resizable().frame(width: 24, height: 24)
+                                .accessibilityHidden(true)
+                            Text(displayName)
+                            Spacer()
+                            Toggle(String(localized: "Exclude \(displayName)"), isOn: Binding(
+                                get: { app.enabled },
+                                set: { store.setExceptionEnabled($0, identifier: app.identifier) }
+                            ))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                        }
+                        .tag(app.identifier)
+                    }
+                }
+                HStack(spacing: 0) {
+                    Button(action: add) {
+                        Image(systemName: "plus").frame(width: 22, height: 16)
+                    }
+                        .accessibilityLabel(Text("Add Application"))
+                    Button {
+                        if let selection = model.exceptionSelection { store.removeException(selection); model.exceptionSelection = nil }
+                    } label: {
+                        Image(systemName: "minus").frame(width: 22, height: 16)
+                    }
+                        .accessibilityLabel(Text("Remove Application"))
+                        .disabled(model.exceptionSelection == nil)
+                }
+                .buttonStyle(.bordered)
+            }
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .alert("Choose an installed application", isPresented: $model.invalidException) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+
+    private func add() {
+        chooseInstalledApplication { url in
+            if !store.addException(url) { model.invalidException = true }
         }
     }
 }

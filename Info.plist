@@ -13,6 +13,8 @@
 		<string>en</string>
 		<string>ru</string>
 	</array>
+	<key>CFBundleIconFile</key>
+	<string>TrackpadLight.icns</string>
 	<key>CFBundleName</key>
 	<string>TrackpadLight</string>
 	<key>CFBundlePackageType</key>

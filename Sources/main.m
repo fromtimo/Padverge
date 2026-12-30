@@ -9,11 +9,11 @@
 #import "SettingsStore.h"
 
 @interface TLSettingsWindow : NSObject
-+ (void)show;
 + (void)showOnPointerDisplay;
 + (void)installApplicationMenu;
-+ (void)showPermissionRequired;
-+ (void)dismissPermissionRequired;
++ (void)reopenFromWorkspace;
++ (void)showAtLaunchWithAccess:(BOOL)hasAccess requestedSettings:(BOOL)requestedSettings;
++ (void)accessDidChange:(BOOL)granted;
 @end
 
 @interface TLStatusPopover : NSObject
@@ -22,7 +22,8 @@
 @property (nonatomic, readonly, getter=isShown) BOOL shown;
 - (void)toggleAtButton:(NSStatusBarButton *)button;
 - (void)updateBrightness:(NSNumber *)brightness volume:(NSNumber *)volume keyboard:(NSNumber *)keyboard
-                  paused:(BOOL)paused hasAccess:(BOOL)hasAccess listening:(BOOL)listening;
+                  paused:(BOOL)paused hasAccess:(BOOL)hasAccess listening:(BOOL)listening
+                excluded:(NSString *)excluded preview:(BOOL)preview recording:(BOOL)recording;
 @end
 
 typedef NS_ENUM(NSInteger, GestureState) { Idle, Candidate, Adjusting, MediaSwiped, Ignored };
@@ -37,9 +38,13 @@ typedef NS_OPTIONS(NSUInteger, GestureTargets) {
 static const float CoarseGestureSensitivity = 0.858f;
 static const float FineGestureSensitivity = 0.4095f;
 static const NSInteger CoarseGestureStep = 10;
-static const float GestureActivationDistance = 0.025f;
-static const float GestureDirectionRatio = 1.55f;
 static const float GestureDirectionTravel = 0.55f;
+static const float GestureDirectionRatio = 1.55f;
+
+static float GestureActivationThreshold(double axisLength) {
+    // Keep the standard 2.5% of the axis, bounded to 1–10 mm on unusual surfaces.
+    return fmax(1, fmin(10, 0.025 * axisLength)) / axisLength;
+}
 static const NSTimeInterval TypingCooldown = 0.40;
 static const float MediaSwipeDistance = 0.065f;
 static const NSTimeInterval LevelTickSpacing = 0.018;
@@ -159,6 +164,14 @@ static BOOL ReadCursorPosition(CGPoint *position) {
     float _leftBand;
     float _topBand;
     TLZoneWidths _zones;
+    TLCornerSizes _cornerSizes;
+    NSSize _surface;
+    TLEdgeAction _edgeActions[4];
+    TLCornerAction _cornerActions[4][3];
+    NSInteger _holdDurations[4];
+    NSDictionary<NSString *, NSString *> *_enabledExceptions;
+    NSString *_excludedApp;
+    NSString *_frontAppIdentifier;
     NSUInteger _previewContactCount;
     BOOL _previewAwaitingLift;
     NSInteger _lastAppliedPercentage;
@@ -216,9 +229,13 @@ static BOOL ReadCursorPosition(CGPoint *position) {
     _backlight = [KeyboardBacklight new];
     _displayBacklight = [DisplayBacklight new];
     [self startListening];
+    [self reloadExceptions];
+    [NSWorkspace.sharedWorkspace.notificationCenter addObserver:self selector:@selector(frontApplicationChanged:)
+        name:NSWorkspaceDidActivateApplicationNotification object:nil];
     _gestureAccessGranted = TLAccessibilityAccess(NO);
     if (_gestureAccessGranted) [self installPointerTap];
-    else [TLSettingsWindow showPermissionRequired];
+    BOOL restartSettings = [NSProcessInfo.processInfo.arguments containsObject:@"--show-settings-after-restart"];
+    [TLSettingsWindow showAtLaunchWithAccess:_gestureAccessGranted requestedSettings:restartSettings];
     _permissionTimer = [NSTimer timerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *timer __unused) {
         [weakSelf refreshGestureAccess];
         [weakSelf refreshVisibleStatusPopover];
@@ -234,13 +251,12 @@ static BOOL ReadCursorPosition(CGPoint *position) {
     _gestureAccessGranted = granted;
     if (granted) {
         [self installPointerTap];
-        [TLSettingsWindow dismissPermissionRequired];
     } else {
         [self rejectContactUntilLiftIfActive];
         [_levelIndicator dismiss];
         [self removePointerTap];
-        [TLSettingsWindow showPermissionRequired];
     }
+    [TLSettingsWindow accessDidChange:granted];
 }
 
 - (void)installPointerTap {
@@ -293,26 +309,79 @@ static BOOL ReadCursorPosition(CGPoint *position) {
         (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) & kCGEventFlagMaskAlternate);
 }
 
+- (void)reloadGestureConfiguration {
+    _zones = _preferences.zoneWidths;
+    _cornerSizes = _preferences.cornerSizes;
+    for (TLEdge edge = TLEdgeLeft; edge <= TLEdgeBottom; edge++) {
+        _edgeActions[edge] = [_preferences actionForEdge:edge];
+    }
+    for (TLCorner corner = TLCornerTopLeft; corner <= TLCornerBottomRight; corner++) {
+        _holdDurations[corner] = [_preferences holdDurationForCorner:corner];
+        for (TLCornerGesture gesture = TLCornerGestureSingleTap; gesture <= TLCornerGestureHold; gesture++)
+            _cornerActions[corner][gesture] = [_preferences actionForCorner:corner gesture:gesture];
+    }
+}
+
+- (BOOL)gesturesAllowed {
+    return TLGesturesAllowed(_gestureAccessGranted, _gesturesPaused, _excludedApp != nil,
+                             _preferences.previewActive, _preferences.recordingShortcut);
+}
+
+- (void)updateFrontApplication:(NSRunningApplication *)app {
+    NSString *identifier = app.bundleIdentifier;
+    NSString *exception = identifier ? _enabledExceptions[identifier] : nil;
+    NSString *excluded = exception ? (app.localizedName ?: exception) : nil;
+    if ((_frontAppIdentifier != identifier && ![_frontAppIdentifier isEqualToString:identifier]) ||
+        (_excludedApp != excluded && ![_excludedApp isEqualToString:excluded])) {
+        [self rejectContactUntilLiftIfActive];
+    }
+    _frontAppIdentifier = identifier;
+    _excludedApp = excluded;
+    if (excluded) [_levelIndicator dismiss];
+    [self refreshVisibleStatusPopover];
+}
+
+- (void)reloadExceptions {
+    NSMutableDictionary *enabled = [NSMutableDictionary new];
+    for (TLAppException *item in _preferences.appExceptions)
+        if (item.enabled) enabled[item.identifier] = item.name;
+    _enabledExceptions = enabled;
+    [self updateFrontApplication:NSWorkspace.sharedWorkspace.frontmostApplication];
+}
+
+- (void)frontApplicationChanged:(NSNotification *)note {
+    NSRunningApplication *app = note.userInfo[NSWorkspaceApplicationKey];
+    if (NSThread.isMainThread) [self updateFrontApplication:app ?: NSWorkspace.sharedWorkspace.frontmostApplication];
+    else dispatch_async(dispatch_get_main_queue(), ^{ [self updateFrontApplication:NSWorkspace.sharedWorkspace.frontmostApplication]; });
+}
+
 - (void)preferencesChanged:(NSNotification *)notification {
     NSString *kind = notification.userInfo[@"kind"];
     if ([kind isEqualToString:@"TouchPreview"]) {
         [self updateTouchPreview];
+        [self refreshVisibleStatusPopover];
         return;
     }
-    if ([kind isEqualToString:@"ZoneWidths"]) {
-        _zones = _preferences.zoneWidths;
+    if ([kind isEqualToString:@"ZoneWidths"] || [kind isEqualToString:@"Assignments"]) {
+        [self reloadGestureConfiguration];
         [self rejectContactUntilLiftIfActive];
+    }
+    if ([kind isEqualToString:@"AppExceptions"]) [self reloadExceptions];
+    if ([kind isEqualToString:@"ShortcutRecording"]) {
+        [self rejectContactUntilLiftIfActive];
+        [self refreshVisibleStatusPopover];
     }
     if ([kind isEqualToString:@"Theme"]) [self applyTheme];
     if ([kind isEqualToString:@"IndicatorsEnabled"] && !_preferences.indicatorsEnabled) [_levelIndicator dismiss];
     if ([kind isEqualToString:@"HapticsEnabled"] && !_preferences.hapticsEnabled) [self cancelLimitTick];
-    if ([kind isEqualToString:@"Assignments"] || [kind isEqualToString:@"RequiresOption"])
+    if ([kind isEqualToString:@"RequiresOption"])
         [self rejectContactUntilLiftIfActive];
 
 
 }
 
 - (void)rejectContactUntilLiftIfActive {
+    _mediaSwipeRequest++;
     if (_tapContactDown || _gesture == Candidate || _gesture == Adjusting || _gesture == MediaSwiped)
         [self rejectContactUntilLift];
     else {
@@ -424,7 +493,7 @@ static BOOL ReadCursorPosition(CGPoint *position) {
         if (count == 0) _previewAwaitingLift = NO;
         return;
     }
-    if (!_gestureAccessGranted || _gesturesPaused || _screenshotTask) {
+    if (![self gesturesAllowed] || _screenshotTask) {
         _gesture = count ? Ignored : Idle;
         _tapContactDown = count > 0;
         [self cancelCornerRecognition];
@@ -443,9 +512,10 @@ static BOOL ReadCursorPosition(CGPoint *position) {
     _preferences.trackpadAvailable = _listening;
     NSSize surface = TrackpadSurfaceSizeMillimeters();
     if (surface.width > 0 && surface.height > 0) _preferences.trackpadSurfaceSize = surface;
-    _leftBand = 10.0 / (surface.width > 0 ? surface.width : 120.0);
-    _topBand = 10.0 / (surface.height > 0 ? surface.height : 80.0);
-    _zones = _preferences.zoneWidths;
+    _surface = TLSurfaceSize(surface);
+    _leftBand = 10.0 / _surface.width;
+    _topBand = 10.0 / _surface.height;
+    [self reloadGestureConfiguration];
 }
 
 - (void)didWake:(NSNotification *)notification {
@@ -453,6 +523,7 @@ static BOOL ReadCursorPosition(CGPoint *position) {
         StopTrackpad();
         self->_listening = NO;
         self->_gesture = Idle;
+        self->_mediaSwipeRequest++;
         [self cancelDisplaySleep];
         self->_tapContactDown = NO;
         [self cancelCornerRecognition];
@@ -460,6 +531,7 @@ static BOOL ReadCursorPosition(CGPoint *position) {
         self->_backlight = [KeyboardBacklight new];
         self->_displayBacklight = [DisplayBacklight new];
         [self startListening];
+        [self reloadExceptions];
     });
 }
 
@@ -523,7 +595,7 @@ static BOOL ReadCursorPosition(CGPoint *position) {
     __weak AppDelegate *weakSelf = self;
     _displaySleepTimer = [NSTimer timerWithTimeInterval:0.16 repeats:NO block:^(NSTimer *timer __unused) {
         [weakSelf cancelDisplaySleep];
-        if (weakSelf && TLAccessibilityAccess(NO) && [weakSelf optionRequirementMet] && ![weakSelf typingRecently])
+        if (weakSelf && [weakSelf gesturesAllowed] && TLAccessibilityAccess(NO) && [weakSelf optionRequirementMet] && ![weakSelf typingRecently])
             [weakSelf sleepDisplayFromCornerTap];
     }];
     [NSRunLoop.mainRunLoop addTimer:_displaySleepTimer forMode:NSRunLoopCommonModes];
@@ -571,7 +643,7 @@ static BOOL ReadCursorPosition(CGPoint *position) {
     __weak AppDelegate *weakSelf = self;
     getIsPlaying(dispatch_get_main_queue(), ^(Boolean isPlaying) {
         AppDelegate *delegate = weakSelf;
-        if (!delegate || !isPlaying || !delegate->_gestureAccessGranted || delegate->_gesturesPaused ||
+        if (!delegate || !isPlaying || ![delegate gesturesAllowed] ||
             request != delegate->_mediaSwipeRequest ||
             NSProcessInfo.processInfo.systemUptime - receivedAt >= 0.15) return;
         if (delegate->_gesture == MediaSwiped && ![delegate beginCursorLock]) {
@@ -591,25 +663,20 @@ static BOOL ReadCursorPosition(CGPoint *position) {
     return edges;
 }
 
-- (NSInteger)fixedCornerAtX:(float)x y:(float)y {
-    BOOL left = x <= _leftBand;
-    BOOL right = x >= 1 - _leftBand;
-    BOOL top = y >= 1 - _topBand;
-    BOOL bottom = y <= _topBand;
-    if (!(left || right) || !(top || bottom)) return -1;
-    return (bottom ? TLCornerBottomLeft : TLCornerTopLeft) + (right ? 1 : 0);
+- (NSInteger)cornerAtX:(float)x y:(float)y {
+    return TLCornerContainingPoint(_cornerSizes, _surface, x, y);
 }
 
 - (NSInteger)tapRegionAtX:(float)x y:(float)y {
-    NSInteger corner = [self fixedCornerAtX:x y:y];
+    NSInteger corner = [self cornerAtX:x y:y];
     if (corner >= 0) {
-        return ([_preferences actionForCorner:corner gesture:TLCornerGestureSingleTap] != TLCornerActionNone ||
-                [_preferences actionForCorner:corner gesture:TLCornerGestureDoubleTap] != TLCornerActionNone ||
-                [_preferences actionForCorner:corner gesture:TLCornerGestureHold] != TLCornerActionNone) ? corner + 1 : 0;
+        return (_cornerActions[corner][TLCornerGestureSingleTap] != TLCornerActionNone ||
+                _cornerActions[corner][TLCornerGestureDoubleTap] != TLCornerActionNone ||
+                _cornerActions[corner][TLCornerGestureHold] != TLCornerActionNone) ? corner + 1 : 0;
     }
 
     NSInteger edge = TLZoneContainingPoint(_zones, x, y);
-    return edge >= 0 && [_preferences actionForEdge:edge] == TLEdgeActionMedia ? edge + 5 : 0;
+    return edge >= 0 && _edgeActions[edge] == TLEdgeActionMedia ? edge + 5 : 0;
 }
 
 - (void)activateRegion:(NSInteger)region gesture:(TLCornerGesture)gesture {
@@ -618,7 +685,7 @@ static BOOL ReadCursorPosition(CGPoint *position) {
         return;
     }
     TLCorner corner = region - 1;
-    TLCornerAction action = [_preferences actionForCorner:corner gesture:gesture];
+    TLCornerAction action = _cornerActions[corner][gesture];
     if (action == TLCornerActionNone) return;
     [self performLevelTick];
     switch (action) {
@@ -647,6 +714,14 @@ static BOOL ReadCursorPosition(CGPoint *position) {
                         self->_preferences.message = failure;
                     });
                 }];
+            break;
+        }
+        case TLCornerActionShortcut: {
+            NSDictionary *shortcut = [_preferences shortcutForCorner:corner gesture:gesture];
+            if (!shortcut || ![self postModifiedShortcut:[shortcut[@"key"] unsignedShortValue]
+                                                   flags:[shortcut[@"modifiers"] unsignedLongLongValue]]) {
+                _preferences.message = NSLocalizedString(@"Could not send the keyboard shortcut. Check TrackpadLight’s permissions and release the shortcut key.", nil);
+            }
             break;
         }
         case TLCornerActionToggleMute:
@@ -700,13 +775,6 @@ static BOOL ReadCursorPosition(CGPoint *position) {
     // macOS stores the current "Show Spotlight search" shortcut as symbolic hot key 64.
     NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:@"com.apple.symbolichotkeys"];
     NSDictionary *shortcut = [defaults dictionaryForKey:@"AppleSymbolicHotKeys"][@"64"];
-    const struct { CGEventFlags flag; CGKeyCode key; } modifiers[] = {
-        {kCGEventFlagMaskShift, kVK_Shift}, {kCGEventFlagMaskControl, kVK_Control},
-        {kCGEventFlagMaskAlternate, kVK_Option}, {kCGEventFlagMaskCommand, kVK_Command},
-        {kCGEventFlagMaskSecondaryFn, kVK_Function}
-    };
-    const CGEventFlags allowed = kCGEventFlagMaskShift | kCGEventFlagMaskControl |
-        kCGEventFlagMaskAlternate | kCGEventFlagMaskCommand | kCGEventFlagMaskSecondaryFn;
     CGKeyCode key = kVK_Space;
     CGEventFlags flags = kCGEventFlagMaskCommand;
     if (shortcut) {
@@ -719,13 +787,22 @@ static BOOL ReadCursorPosition(CGPoint *position) {
             return;
         }
         key = [parameters[1] unsignedShortValue];
-        flags = [parameters[2] unsignedLongLongValue] & allowed;
+        flags = [parameters[2] unsignedLongLongValue];
     }
-    if (!CGPreflightPostEventAccess() || !flags) {
-        [self reportSystemActionFailure];
-        return;
-    }
+    if (![self postModifiedShortcut:key flags:flags]) [self reportSystemActionFailure];
+}
 
+- (BOOL)postModifiedShortcut:(CGKeyCode)key flags:(CGEventFlags)flags {
+    const struct { CGEventFlags flag; CGKeyCode key; } modifiers[] = {
+        {kCGEventFlagMaskShift, kVK_Shift}, {kCGEventFlagMaskControl, kVK_Control},
+        {kCGEventFlagMaskAlternate, kVK_Option}, {kCGEventFlagMaskCommand, kVK_Command},
+        {kCGEventFlagMaskSecondaryFn, kVK_Function}
+    };
+    const CGEventFlags allowed = kCGEventFlagMaskShift | kCGEventFlagMaskControl |
+        kCGEventFlagMaskAlternate | kCGEventFlagMaskCommand | kCGEventFlagMaskSecondaryFn;
+    if (!CGPreflightPostEventAccess() ||
+        CGEventSourceKeyState(kCGEventSourceStateHIDSystemState, key)) return NO;
+    flags &= allowed;
     CGEventFlags physical = CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) & allowed;
     CGEventFlags simulated = flags & ~physical;
     CGEventFlags state = physical;
@@ -755,9 +832,8 @@ static BOOL ReadCursorPosition(CGPoint *position) {
     }
     if (ready) {
         for (id event in events) CGEventPost(kCGHIDEventTap, (__bridge CGEventRef)event);
-    } else {
-        [self reportSystemActionFailure];
     }
+    return ready;
 }
 
 - (void)activateSystemAction:(TLCornerAction)action {
@@ -815,7 +891,7 @@ static BOOL ReadCursorPosition(CGPoint *position) {
 }
 
 - (BOOL)canActivateCorner {
-    return _gestureAccessGranted && !_gesturesPaused && !_preferences.previewActive && !_screenshotTask &&
+    return [self gesturesAllowed] && !_screenshotTask &&
         [self optionRequirementMet] && ![self typingRecently] &&
         !CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState, kCGMouseButtonLeft) &&
         !CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState, kCGMouseButtonRight);
@@ -854,9 +930,9 @@ static BOOL ReadCursorPosition(CGPoint *position) {
         }
 
         BOOL hasSingle = region < 5 &&
-            [_preferences actionForCorner:region - 1 gesture:TLCornerGestureSingleTap] != TLCornerActionNone;
+            _cornerActions[region - 1][TLCornerGestureSingleTap] != TLCornerActionNone;
         BOOL hasDouble = region >= 5 ||
-            [_preferences actionForCorner:region - 1 gesture:TLCornerGestureDoubleTap] != TLCornerActionNone;
+            _cornerActions[region - 1][TLCornerGestureDoubleTap] != TLCornerActionNone;
         if (!hasDouble) {
             if (hasSingle) [self activateRegion:region gesture:TLCornerGestureSingleTap];
             return;
@@ -890,9 +966,9 @@ static BOOL ReadCursorPosition(CGPoint *position) {
         _tapDownAt = time;
         _tapOrigin = CGPointMake(x, y);
         if (_tapRegion >= 1 && _tapRegion <= 4 &&
-            [_preferences actionForCorner:_tapRegion - 1 gesture:TLCornerGestureHold] != TLCornerActionNone) {
+            _cornerActions[_tapRegion - 1][TLCornerGestureHold] != TLCornerActionNone) {
             __weak AppDelegate *weakSelf = self;
-            NSTimeInterval duration = [_preferences holdDurationForCorner:_tapRegion - 1];
+            NSTimeInterval duration = _holdDurations[_tapRegion - 1];
             NSTimeInterval remaining = fmax(0, time + duration - NSProcessInfo.processInfo.systemUptime);
             _cornerHoldTimer = [NSTimer timerWithTimeInterval:remaining repeats:NO block:^(NSTimer *timer __unused) {
                 [weakSelf confirmCornerHold];
@@ -903,7 +979,7 @@ static BOOL ReadCursorPosition(CGPoint *position) {
         float dx = fabs(x - _tapOrigin.x) / _leftBand;
         float dy = fabs(y - _tapOrigin.y) / _topBand;
         if (finger != _tapFinger ||
-            (_tapRegion >= 1 && _tapRegion <= 4 && [self fixedCornerAtX:x y:y] != _tapRegion - 1) ||
+            (_tapRegion >= 1 && _tapRegion <= 4 && [self cornerAtX:x y:y] != _tapRegion - 1) ||
             fmaxf(dx, dy) > 0.20f) {
             _tapRegion = 0;
             [self cancelCornerHold];
@@ -961,12 +1037,12 @@ static BOOL ReadCursorPosition(CGPoint *position) {
         _mediaSwipeRequest++;
         NSInteger edge = TLZoneContainingPoint(_zones, x, y);
         _candidateEdges = edge >= 0 ? 1u << edge : 0;
-        if ([self fixedCornerAtX:x y:y] >= 0) {
+        if ([self cornerAtX:x y:y] >= 0) {
             // On the existing corner hitboxes, the swipe axis still separates adjacent gestures.
             _candidateEdges = [self edgesAtX:x y:y tolerance:1];
         }
         for (TLEdge candidate = TLEdgeLeft; candidate <= TLEdgeBottom; candidate++) {
-            if ([_preferences actionForEdge:candidate] == TLEdgeActionNone) _candidateEdges &= ~(1u << candidate);
+            if (_edgeActions[candidate] == TLEdgeActionNone) _candidateEdges &= ~(1u << candidate);
         }
         if (!_candidateEdges) {
             _gesture = Ignored;
@@ -990,24 +1066,28 @@ static BOOL ReadCursorPosition(CGPoint *position) {
         float dy = fabsf(y - _startY);
         float horizontalTravel = dx / _leftBand;
         float verticalTravel = dy / _topBand;
-        BOOL horizontal = horizontalTravel > GestureDirectionRatio * verticalTravel;
-        BOOL vertical = verticalTravel > GestureDirectionRatio * horizontalTravel;
         NSUInteger horizontalEdges = _candidateEdges & ((1u << TLEdgeTop) | (1u << TLEdgeBottom));
         NSUInteger verticalEdges = _candidateEdges & ((1u << TLEdgeLeft) | (1u << TLEdgeRight));
+        TLEdge horizontalEdge = horizontalEdges & (1u << TLEdgeTop) ? TLEdgeTop : TLEdgeBottom;
+        TLEdge verticalEdge = verticalEdges & (1u << TLEdgeLeft) ? TLEdgeLeft : TLEdgeRight;
+        BOOL horizontal = horizontalTravel > GestureDirectionRatio * verticalTravel;
+        BOOL vertical = verticalTravel > GestureDirectionRatio * horizontalTravel;
+        float horizontalThreshold = GestureActivationThreshold(_surface.width);
+        float verticalThreshold = GestureActivationThreshold(_surface.height);
         if (!_candidateEdges ||
-            (horizontal && dx >= GestureActivationDistance && !horizontalEdges) ||
-            (vertical && dy >= GestureActivationDistance && !verticalEdges) ||
+            (horizontal && !horizontalEdges && dx >= horizontalThreshold) ||
+            (vertical && !verticalEdges && dy >= verticalThreshold) ||
             (!horizontal && !vertical && fmaxf(horizontalTravel, verticalTravel) >= GestureDirectionTravel)) {
             [self rejectContactUntilLift];
             return;
         }
 
-        if ((!horizontal && !vertical) || (horizontal ? dx : dy) < GestureActivationDistance) return;
-        TLEdge edge = horizontal
-            ? ((horizontalEdges & (1u << TLEdgeTop)) ? TLEdgeTop : TLEdgeBottom)
-            : ((verticalEdges & (1u << TLEdgeLeft)) ? TLEdgeLeft : TLEdgeRight);
-        GestureTargets action = (GestureTargets)[_preferences actionForEdge:edge];
+        if (horizontal == vertical) return;
+        TLEdge edge = horizontal ? horizontalEdge : verticalEdge;
+        float threshold = horizontal ? horizontalThreshold : verticalThreshold;
         float travel = horizontal ? x - _startX : y - _startY;
+        if (fabsf(travel) < threshold) return;
+        GestureTargets action = (GestureTargets)_edgeActions[edge];
         if (action == Media) {
             if (fabsf(travel) < MediaSwipeDistance) return;
             [self cancelCornerRecognition];
@@ -1028,7 +1108,7 @@ static BOOL ReadCursorPosition(CGPoint *position) {
         _targets = action;
         _horizontalGesture = horizontal;
         _level = [control level];
-        _previousPosition = (horizontal ? _startX : _startY) + copysignf(GestureActivationDistance, travel);
+        _previousPosition = (horizontal ? _startX : _startY) + copysignf(threshold, travel);
         _lastAppliedPercentage = _lastHapticPercentage = lroundf(_level * 100);
         _gesture = Adjusting;
         _fineAdjustment = [self fineAdjustmentRequested];
@@ -1184,13 +1264,11 @@ static BOOL ReadCursorPosition(CGPoint *position) {
 }
 
 - (void)showSettings:(id)sender {
-    if (_gestureAccessGranted) [TLSettingsWindow showOnPointerDisplay];
-    else [TLSettingsWindow showPermissionRequired];
+    [TLSettingsWindow showOnPointerDisplay];
 }
 
 - (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)hasVisibleWindows {
-    if (_gestureAccessGranted) [TLSettingsWindow show];
-    else [TLSettingsWindow showPermissionRequired];
+    [TLSettingsWindow reopenFromWorkspace];
     return NO;
 }
 
@@ -1203,7 +1281,8 @@ static NSNumber *StatusLevel(id<LevelControl> control) {
 - (void)refreshStatusPopover {
     OutputVolume *volume = [_outputVolume isCurrentOutput] ? _outputVolume : [OutputVolume new];
     [_statusPopover updateBrightness:StatusLevel(_displayBacklight) volume:StatusLevel(volume)
-        keyboard:StatusLevel(_backlight) paused:_gesturesPaused hasAccess:_gestureAccessGranted listening:_listening];
+        keyboard:StatusLevel(_backlight) paused:_gesturesPaused hasAccess:_gestureAccessGranted listening:_listening
+        excluded:_excludedApp preview:_preferences.previewActive recording:_preferences.recordingShortcut];
 }
 
 - (void)refreshVisibleStatusPopover {
@@ -1240,6 +1319,7 @@ static NSNumber *StatusLevel(id<LevelControl> control) {
 
 int main(void) {
     @autoreleasepool {
+        TLPrepareApplicationLanguage();
         NSApplication *app = NSApplication.sharedApplication;
         AppDelegate *delegate = [AppDelegate new];
         app.delegate = delegate;

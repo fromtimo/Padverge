@@ -13,6 +13,10 @@ struct PreviewFinger: Identifiable, Equatable {
 final class ZoneEditorModel: ObservableObject {
     private let store = TLSettingsStore.shared
     private var dragOrigin: (edge: TLEdge, width: Double)?
+    private var cornerDragOrigin: (TLCorner, Double)?
+    @Published var editingCorners = false
+    @Published var cornerSizes = TLCornerSizes(topLeft: 10, topRight: 10, bottomLeft: 10, bottomRight: 10)
+    @Published private(set) var surface = CGSize(width: 120, height: 80)
     @Published var widths = TLZoneWidths(left: 0.083, right: 0.083, top: 0.125, bottom: 0.125)
     @Published private(set) var fingers: [PreviewFinger] = []
     @Published private(set) var aspectRatio = 1.5
@@ -20,9 +24,11 @@ final class ZoneEditorModel: ObservableObject {
 
     func open() {
         store.previewActive = true
+        editingCorners = false
         widths = store.zoneWidths
-        let size = store.trackpadSurfaceSize
-        aspectRatio = size.height > 0 && size.width > 0 ? size.width / size.height : 1.5
+        cornerSizes = store.cornerSizes
+        surface = TLSurfaceSize(store.trackpadSurfaceSize)
+        aspectRatio = surface.width / surface.height
         available = store.trackpadAvailable
     }
 
@@ -33,10 +39,31 @@ final class ZoneEditorModel: ObservableObject {
         NSCursor.arrow.set()
     }
 
-    func save() { store.zoneWidths = widths }
-    func reset() {
+    func save() {
+        store.zoneWidths = widths
+        store.cornerSizes = cornerSizes
+    }
+
+    func reset(corners: Bool) {
         finishDrag()
-        widths = store.defaultZoneWidths
+        if corners { cornerSizes = store.defaultCornerSizes }
+        else { widths = store.defaultZoneWidths }
+    }
+
+    func setSize(_ size: Double, for corner: TLCorner) {
+        let value = min(TLMaximumCornerSize(surface), max(5, size))
+        switch corner {
+        case .topLeft: cornerSizes.topLeft = value
+        case .topRight: cornerSizes.topRight = value
+        case .bottomLeft: cornerSizes.bottomLeft = value
+        case .bottomRight: cornerSizes.bottomRight = value
+        @unknown default: break
+        }
+    }
+
+    func drag(_ corner: TLCorner, by distance: Double) {
+        if cornerDragOrigin?.0 != corner { cornerDragOrigin = (corner, TLCornerSize(cornerSizes, corner)) }
+        if let cornerDragOrigin { setSize(cornerDragOrigin.1 + distance, for: corner) }
     }
 
     func drag(_ edge: TLEdge, by delta: Double) {
@@ -46,7 +73,7 @@ final class ZoneEditorModel: ObservableObject {
         if let dragOrigin { setWidth(dragOrigin.width + delta, for: edge) }
     }
 
-    func finishDrag() { dragOrigin = nil }
+    func finishDrag() { dragOrigin = nil; cornerDragOrigin = nil }
 
     func setWidth(_ width: Double, for edge: TLEdge) {
         let value = min(TLMaximumZoneWidth, max(TLMinimumZoneWidth, width))
@@ -86,6 +113,21 @@ private extension TLEdge {
     }
 }
 
+extension TLCorner {
+    static let zoneOrder: [Self] = [.topLeft, .topRight, .bottomLeft, .bottomRight]
+    var onLeft: Bool { self == .topLeft || self == .bottomLeft }
+    var atTop: Bool { self == .topLeft || self == .topRight }
+    var zoneName: String {
+        switch self {
+        case .topLeft: String(localized: "Top-left corner")
+        case .topRight: String(localized: "Top-right corner")
+        case .bottomLeft: String(localized: "Bottom-left corner")
+        case .bottomRight: String(localized: "Bottom-right corner")
+        @unknown default: ""
+        }
+    }
+}
+
 struct ZoneEditor: View {
     @ObservedObject var model: ZoneEditorModel
     @Environment(\.dismiss) private var dismiss
@@ -100,19 +142,31 @@ struct ZoneEditor: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            let diagramWidth = min(520, 330 * model.aspectRatio)
+            Picker("Zone type", selection: $model.editingCorners) {
+                Text("Edges").tag(false)
+                Text("Corners").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .onChange(of: model.editingCorners) { _, _ in model.finishDrag() }
+
+            let usableHeight = NSScreen.main?.visibleFrame.height ?? 720
+            let diagramHeight = min(330, max(145, usableHeight - 300))
+            let diagramWidth = min(520, diagramHeight * model.aspectRatio)
             diagram
                 .frame(width: diagramWidth, height: diagramWidth / model.aspectRatio)
                 .frame(maxWidth: .infinity)
 
             HStack(spacing: 10) {
-                ForEach(TLEdge.zoneOrder, id: \.self) { edge in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(edge.zoneName).font(.caption).foregroundStyle(.secondary)
-                        Text(TLZoneWidthForEdge(model.widths, edge), format: .percent.precision(.fractionLength(0...1)))
-                            .monospacedDigit().font(.callout.weight(.medium))
+                if model.editingCorners {
+                    ForEach(TLCorner.zoneOrder, id: \.self) { corner in
+                        zoneValue(corner.zoneName, millimeters(TLCornerSize(model.cornerSizes, corner)))
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    ForEach(TLEdge.zoneOrder, id: \.self) { edge in
+                        zoneValue(edge.zoneName, TLZoneWidthForEdge(model.widths, edge)
+                            .formatted(.percent.precision(.fractionLength(0...1))))
+                    }
                 }
             }
             .accessibilityHidden(true)
@@ -122,7 +176,7 @@ struct ZoneEditor: View {
 
             Divider()
             HStack {
-                Button("Restore Zone Defaults", systemImage: "arrow.counterclockwise") { model.reset() }
+                Button("Restore Zone Defaults", systemImage: "arrow.counterclockwise") { model.reset(corners: model.editingCorners) }
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Done") {
@@ -143,8 +197,12 @@ struct ZoneEditor: View {
     private var diagram: some View {
         GeometryReader { geometry in
             let size = geometry.size
-            let highlighted = Set(model.fingers.compactMap {
-                TLEdge(rawValue: TLZoneContainingPoint(model.widths, $0.x, $0.y))
+            let highlighted = Set(model.fingers.compactMap { finger in
+                guard TLCornerContainingPoint(model.cornerSizes, model.surface, finger.x, finger.y) < 0 else { return nil as TLEdge? }
+                return TLEdge(rawValue: TLZoneContainingPoint(model.widths, finger.x, finger.y))
+            })
+            let highlightedCorners = Set(model.fingers.compactMap {
+                TLCorner(rawValue: TLCornerContainingPoint(model.cornerSizes, model.surface, $0.x, $0.y))
             })
             ZStack {
                 RoundedRectangle(cornerRadius: 16).fill(Color(nsColor: .controlBackgroundColor))
@@ -153,7 +211,16 @@ struct ZoneEditor: View {
                         .fill(Color.accentColor.opacity(highlighted.contains(edge) ? 0.30 : 0.12))
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: highlighted.contains(edge))
                         .allowsHitTesting(false)
-                    handle(edge, size: size)
+                    if !model.editingCorners { handle(edge, size: size).zIndex(1) }
+                }
+                ForEach(TLCorner.zoneOrder, id: \.self) { corner in
+                    let bounds = cornerRect(corner, size: size)
+                    Rectangle().fill(Color(nsColor: .controlBackgroundColor))
+                        .overlay(Color.accentColor.opacity(highlightedCorners.contains(corner) ? 0.42 : 0.20))
+                        .frame(width: bounds.width, height: bounds.height)
+                        .position(x: bounds.midX, y: bounds.midY)
+                        .allowsHitTesting(false)
+                    if model.editingCorners { cornerHandle(corner, bounds: bounds, size: size) }
                 }
                 ZStack {
                     ForEach(model.fingers) { finger in
@@ -174,6 +241,64 @@ struct ZoneEditor: View {
             .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.separator).allowsHitTesting(false) }
             .coordinateSpace(name: diagramSpace)
         }
+    }
+
+    private func zoneValue(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(value).monospacedDigit().font(.callout.weight(.medium))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func millimeters(_ value: Double) -> String {
+        Measurement(value: value, unit: UnitLength.millimeters)
+            .formatted(.measurement(width: .abbreviated, usage: .asProvided, numberFormatStyle: .number.precision(.fractionLength(0...1))))
+    }
+
+    private func cornerRect(_ corner: TLCorner, size: CGSize) -> CGRect {
+        let box = TLCornerBounds(model.cornerSizes, model.surface, corner)
+        return CGRect(x: box.minX * size.width, y: (1 - box.maxY) * size.height,
+                      width: box.width * size.width, height: box.height * size.height)
+    }
+
+    private func cornerHandle(_ corner: TLCorner, bounds: CGRect, size: CGSize) -> some View {
+        let adjust: (Double) -> Void = { step in
+            model.setSize(TLCornerSize(model.cornerSizes, corner) + step, for: corner)
+        }
+        return Circle().fill(Color.accentColor)
+            .frame(width: 9, height: 9)
+            .frame(width: 24, height: 24)
+            .contentShape(Rectangle())
+            .focusable()
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named(diagramSpace))
+                .onChanged { drag in
+                    let x = drag.translation.width / size.width * model.surface.width * (corner.onLeft ? 1 : -1)
+                    let y = drag.translation.height / size.height * model.surface.height * (corner.atTop ? 1 : -1)
+                    model.drag(corner, by: (x + y) / 2)
+                }
+                .onEnded { _ in model.finishDrag() })
+            .onMoveCommand { direction in
+                switch direction {
+                case .right: adjust(corner.onLeft ? 0.5 : -0.5)
+                case .left: adjust(corner.onLeft ? -0.5 : 0.5)
+                case .down: adjust(corner.atTop ? 0.5 : -0.5)
+                case .up: adjust(corner.atTop ? -0.5 : 0.5)
+                @unknown default: break
+                }
+            }
+            .accessibilityElement()
+            .accessibilityLabel(corner.zoneName)
+            .accessibilityValue(millimeters(TLCornerSize(model.cornerSizes, corner)))
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: adjust(0.5)
+                case .decrement: adjust(-0.5)
+                @unknown default: break
+                }
+            }
+            .position(x: corner.onLeft ? bounds.maxX : bounds.minX,
+                      y: corner.atTop ? bounds.maxY : bounds.minY)
     }
 
     private func innerRect(_ size: CGSize) -> CGRect {
