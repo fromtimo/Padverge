@@ -496,6 +496,18 @@ private struct SettingsView: View {
     }
 
     private var general: some View {
+        VStack(spacing: 0) {
+            generalForm
+            if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+                Text(verbatim: "v\(version) beta")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                    .padding(.vertical, 8)
+            }
+        }
+    }
+
+    private var generalForm: some View {
         Form {
             Section("Application") {
                 Toggle("Launch at login", isOn: Binding(
@@ -621,6 +633,7 @@ private extension TLCornerAction {
         [.none],
         [.missionControl, .spotlight, .showDesktop],
         [.lock, .sleepDisplay, .notificationCenter, .controlCenter, .toggleMute],
+        [.restart, .shutDown],
         [.quickNote],
         [.screenshotScreen, .screenshotArea],
         [.openApp, .shortcut]
@@ -628,6 +641,8 @@ private extension TLCornerAction {
     var title: String {
         switch self {
         case .toggleMute: String(localized: "Mute sound")
+        case .restart: String(localized: "Restart Mac…")
+        case .shutDown: String(localized: "Shut Down Mac…")
         case .lock: String(localized: "Lock Mac")
         case .sleepDisplay: String(localized: "Turn off display")
         case .openApp: String(localized: "Open application…")
@@ -646,6 +661,8 @@ private extension TLCornerAction {
     var symbol: String {
         switch self {
         case .toggleMute: "speaker.slash"
+        case .restart: "arrow.clockwise"
+        case .shutDown: "power"
         case .lock: "lock"
         case .sleepDisplay: "display"
         case .openApp: "app"

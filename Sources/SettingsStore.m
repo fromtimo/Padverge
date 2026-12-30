@@ -298,7 +298,7 @@ static NSString *CornerGestureKey(TLCornerGesture gesture) {
 - (TLCornerAction)actionForCorner:(TLCorner)corner gesture:(TLCornerGesture)gesture {
     id value = [self entryForCorner:corner gesture:gesture][@"action"];
     NSInteger action = [value isKindOfClass:NSNumber.class] ? [value integerValue] : TLCornerActionNone;
-    return action >= TLCornerActionNone && action <= TLCornerActionShortcut ? action : TLCornerActionNone;
+    return action >= TLCornerActionNone && action <= TLCornerActionShutDown ? action : TLCornerActionNone;
 }
 
 - (void)saveCorner:(TLCorner)corner key:(NSString *)key value:(id)value {

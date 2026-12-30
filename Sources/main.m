@@ -756,6 +756,8 @@ static BOOL ReadCursorPosition(CGPoint *position) {
         case TLCornerActionQuickNote:
         case TLCornerActionNotificationCenter:
         case TLCornerActionControlCenter:
+        case TLCornerActionRestart:
+        case TLCornerActionShutDown:
             [self activateSystemAction:action];
             break;
         case TLCornerActionNone:
@@ -859,12 +861,42 @@ static BOOL ReadCursorPosition(CGPoint *position) {
     return ready;
 }
 
+static NSAppleEventDescriptor *PowerDialogEvent(TLCornerAction action) {
+    // Only request the loginwindow confirmation dialog, even if delivery fails.
+    AEEventID eventID;
+    switch (action) {
+        case TLCornerActionRestart: eventID = kAEShowRestartDialog; break;
+        case TLCornerActionShutDown: eventID = kAEShowShutdownDialog; break;
+        default: return nil;
+    }
+    ProcessSerialNumber system = {0, kSystemProcess};
+    NSAppleEventDescriptor *target = [NSAppleEventDescriptor descriptorWithDescriptorType:typeProcessSerialNumber
+        bytes:&system length:sizeof(system)];
+    return [NSAppleEventDescriptor appleEventWithEventClass:kCoreEventClass eventID:eventID
+        targetDescriptor:target returnID:kAutoGenerateReturnID transactionID:kAnyTransactionID];
+}
+
 - (void)activateSystemAction:(TLCornerAction)action {
+    if (action == TLCornerActionRestart || action == TLCornerActionShutDown) {
+        NSError *error = nil;
+        NSAppleEventDescriptor *event = PowerDialogEvent(action);
+        [event sendEventWithOptions:NSAppleEventSendNoReply timeout:kAEDefaultTimeout error:&error];
+        if (!event || error) [self reportSystemActionFailure];
+        return;
+    }
     if (action == TLCornerActionSpotlight) {
         [self openSpotlight];
         return;
     }
-    if (action == TLCornerActionMissionControl || action == TLCornerActionShowDesktop) {
+    if (action == TLCornerActionShowDesktop) {
+        // Send Dock's Show Desktop command without launching an app or changing focus.
+        CGError (*sendDockNotification)(CFStringRef, int) = dlsym(RTLD_DEFAULT, "CoreDockSendNotification");
+        if (!sendDockNotification || sendDockNotification(CFSTR("com.apple.showdesktop.awake"), 0) != kCGErrorSuccess) {
+            [self reportSystemActionFailure];
+        }
+        return;
+    }
+    if (action == TLCornerActionMissionControl) {
         NSURL *url = [NSURL fileURLWithPath:@"/System/Applications/Mission Control.app"];
         if (![NSFileManager.defaultManager fileExistsAtPath:url.path]) {
             [self reportSystemActionFailure];
@@ -872,7 +904,6 @@ static BOOL ReadCursorPosition(CGPoint *position) {
         }
         NSWorkspaceOpenConfiguration *configuration = NSWorkspaceOpenConfiguration.configuration;
         configuration.createsNewApplicationInstance = YES;
-        if (action == TLCornerActionShowDesktop) configuration.arguments = @[@"2"];
         __weak AppDelegate *weakSelf = self;
         [NSWorkspace.sharedWorkspace openApplicationAtURL:url configuration:configuration
             completionHandler:^(NSRunningApplication *application, NSError *error) {

@@ -174,6 +174,13 @@ static void CheckShortcutPlayback(TestDelegate *delegate) {
 
 static void CheckGestureTransitions(TLSettingsStore *store) {
     [store resetAssignments];
+    assert(PowerDialogEvent(TLCornerActionRestart).eventID == kAEShowRestartDialog);
+    assert(PowerDialogEvent(TLCornerActionShutDown).eventID == kAEShowShutdownDialog);
+    assert(PowerDialogEvent(TLCornerActionNone) == nil);
+    for (TLCornerAction action = TLCornerActionRestart; action <= TLCornerActionShutDown; action++) {
+        [store assignCorner:TLCornerTopLeft gesture:TLCornerGestureDoubleTap action:action];
+        assert([store actionForCorner:TLCornerTopLeft gesture:TLCornerGestureDoubleTap] == action);
+    }
     [store assignCorner:TLCornerTopLeft gesture:TLCornerGestureSingleTap action:TLCornerActionSpotlight];
     [store assignCorner:TLCornerTopLeft gesture:TLCornerGestureDoubleTap action:TLCornerActionMissionControl];
     store.cornerSizes = (TLCornerSizes){20, 5, 8, 10};

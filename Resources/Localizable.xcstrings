@@ -1516,6 +1516,38 @@
         }
       }
     },
+    "Restart Mac…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Перезагрузить Mac…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restart Mac…"
+          }
+        }
+      }
+    },
+    "Shut Down Mac…": {
+      "localizations": {
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключить Mac…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shut Down Mac…"
+          }
+        }
+      }
+    },
     "Media playback": {
       "localizations": {
         "ru": {

@@ -17,7 +17,8 @@ typedef NS_ENUM(NSInteger, TLCornerAction) {
     TLCornerActionScreenshotScreen, TLCornerActionScreenshotArea,
     TLCornerActionMissionControl, TLCornerActionSpotlight, TLCornerActionQuickNote,
     TLCornerActionShowDesktop, TLCornerActionNotificationCenter, TLCornerActionControlCenter,
-    TLCornerActionToggleMute, TLCornerActionShortcut
+    TLCornerActionToggleMute, TLCornerActionShortcut,
+    TLCornerActionRestart, TLCornerActionShutDown
 };
 typedef NS_ENUM(NSInteger, TLCornerGesture) {
     TLCornerGestureSingleTap, TLCornerGestureDoubleTap, TLCornerGestureHold
