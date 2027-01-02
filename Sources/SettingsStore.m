@@ -235,6 +235,16 @@ TLLaunchWindow TLWindowForLaunch(BOOL completedOnboarding, BOOL hasAccess, BOOL 
 - (void)setIndicatorsEnabled:(BOOL)value { [self setBool:value key:@"IndicatorsEnabled"]; }
 - (BOOL)hapticsEnabled { return [NSUserDefaults.standardUserDefaults boolForKey:@"HapticsEnabled"]; }
 - (void)setHapticsEnabled:(BOOL)value { [self setBool:value key:@"HapticsEnabled"]; }
+- (NSInteger)hapticLevel {
+    NSInteger level = [NSUserDefaults.standardUserDefaults integerForKey:@"HapticLevel"];
+    return MAX(1, MIN(2, level));
+}
+- (void)setHapticLevel:(NSInteger)value {
+    value = MAX(1, MIN(2, value));
+    if (self.hapticLevel == value) return;
+    [NSUserDefaults.standardUserDefaults setInteger:value forKey:@"HapticLevel"];
+    [self notify:@"HapticLevel"];
+}
 - (BOOL)requiresOption { return [NSUserDefaults.standardUserDefaults boolForKey:@"RequiresOption"]; }
 - (void)setRequiresOption:(BOOL)value { [self setBool:value key:@"RequiresOption"]; }
 - (TLTheme)theme { return [NSUserDefaults.standardUserDefaults integerForKey:@"Theme"]; }

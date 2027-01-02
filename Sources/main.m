@@ -373,6 +373,7 @@ static BOOL ReadCursorPosition(CGPoint *position) {
     }
     if ([kind isEqualToString:@"Theme"]) [self applyTheme];
     if ([kind isEqualToString:@"IndicatorsEnabled"] && !_preferences.indicatorsEnabled) [_levelIndicator dismiss];
+    if ([kind isEqualToString:@"HapticLevel"]) [self performLevelTick];
     if ([kind isEqualToString:@"HapticsEnabled"] && !_preferences.hapticsEnabled) [self cancelLimitTick];
     if ([kind isEqualToString:@"RequiresOption"])
         [self rejectContactUntilLiftIfActive];
@@ -1244,7 +1245,7 @@ static NSAppleEventDescriptor *PowerDialogEvent(TLCornerAction action) {
 }
 
 - (void)performLevelTick {
-    if (!_preferences.hapticsEnabled || PlayTrackpadTick()) return;
+    if (!_preferences.hapticsEnabled || PlayTrackpadTick(_preferences.hapticLevel)) return;
     [NSHapticFeedbackManager.defaultPerformer performFeedbackPattern:NSHapticFeedbackPatternAlignment
         performanceTime:NSHapticFeedbackPerformanceTimeNow];
 }

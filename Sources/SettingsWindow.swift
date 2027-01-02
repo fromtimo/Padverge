@@ -557,6 +557,12 @@ private struct SettingsView: View {
             }
             Section("Interaction") {
                 Toggle("Haptic feedback", isOn: model.binding(\.hapticsEnabled))
+                if model.store.hapticsEnabled {
+                    Picker("Feedback strength", selection: model.binding(\.hapticLevel)) {
+                        Text("Weak").tag(1)
+                        Text("Strong").tag(2)
+                    }
+                }
                 Toggle(isOn: model.binding(\.requiresOption)) {
                     Text("Require ⌥ Option for gestures")
                     Text("Gestures work only while you hold the Option key.")

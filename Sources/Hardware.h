@@ -4,7 +4,7 @@ typedef void (^TrackpadFrame)(NSUInteger count, int identifier, float x, float y
 BOOL StartTrackpad(TrackpadFrame _Nonnull handler);
 void StopTrackpad(void);
 void SetTrackpadPreviewEnabled(BOOL enabled);
-BOOL PlayTrackpadTick(void);
+BOOL PlayTrackpadTick(NSInteger level);
 BOOL MediaApplicationHasRunningAudio(void);
 void EnableBackgroundCursorControl(void);
 BOOL LockMacScreen(void);

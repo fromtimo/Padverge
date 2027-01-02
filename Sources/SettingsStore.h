@@ -89,6 +89,7 @@ extern NSNotificationName const TLSettingsDidChange;
 @property (nonatomic, readonly) TLZoneWidths defaultZoneWidths;
 @property (nonatomic) BOOL indicatorsEnabled;
 @property (nonatomic) BOOL hapticsEnabled;
+@property (nonatomic) NSInteger hapticLevel;
 @property (nonatomic) BOOL requiresOption;
 @property (nonatomic) TLTheme theme;
 @property (nonatomic, copy, nullable) NSString *message;

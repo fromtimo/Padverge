@@ -158,7 +158,7 @@ static uint64_t BuiltInTrackpadID(void) {
     return identifier;
 }
 
-BOOL PlayTrackpadTick(void) {
+BOOL PlayTrackpadTick(NSInteger level) {
     static CFTypeRef (*create)(uint64_t);
     static IOReturn (*openActuator)(CFTypeRef, unsigned int);
     static IOReturn (*actuate)(CFTypeRef, int, unsigned int, float, float);
@@ -185,8 +185,9 @@ BOOL PlayTrackpadTick(void) {
     }
     BOOL played = NO;
     if (openActuator(actuator, 0) == kIOReturnSuccess) {
-        const int weakClick = 1;
-        played = actuate(actuator, weakClick, 0, 0, 0) == kIOReturnSuccess;
+        enum { weakClick = 1, lightTap = 4 };
+        const int waveform = level == 2 ? lightTap : weakClick;
+        played = actuate(actuator, waveform, 0, 0, 0) == kIOReturnSuccess;
         closeActuator(actuator);
     }
     CFRelease(actuator);
